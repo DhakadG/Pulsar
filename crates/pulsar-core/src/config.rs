@@ -659,7 +659,7 @@ pub struct ItemConfig {
     /// On the widget; `None` uses `WidgetConfig::detail`.
     #[serde(default)]
     pub widget_detail: Option<PopupDetail>,
-    /// Graph mode: another item's value on this tile's label line.
+    /// Graph mode: another item's value under this tile's own.
     #[serde(default)]
     pub second: Option<ItemKind>,
 }

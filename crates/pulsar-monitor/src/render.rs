@@ -16,13 +16,13 @@ use windows::Win32::Graphics::Direct2D::Common::{
     D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_CLOSED, D2D1_FIGURE_END_OPEN, D2D1_PIXEL_FORMAT,
 };
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL, D2D1_CAP_STYLE_FLAT,
-    D2D1_CAP_STYLE_ROUND, D2D1_DASH_STYLE_SOLID, D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_ELLIPSE,
-    D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_FEATURE_LEVEL_DEFAULT, D2D1_LINE_JOIN_ROUND,
-    D2D1_RENDER_TARGET_PROPERTIES, D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1_RENDER_TARGET_USAGE_NONE,
-    D2D1_ROUNDED_RECT, D2D1_STROKE_STYLE_PROPERTIES, D2D1_SWEEP_DIRECTION_CLOCKWISE,
-    D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory, ID2D1DCRenderTarget, ID2D1Factory,
-    ID2D1PathGeometry, ID2D1SolidColorBrush, ID2D1StrokeStyle,
+    D2D1_ANTIALIAS_MODE_ALIASED, D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL,
+    D2D1_CAP_STYLE_FLAT, D2D1_CAP_STYLE_ROUND, D2D1_DASH_STYLE_SOLID, D2D1_DRAW_TEXT_OPTIONS_NONE,
+    D2D1_ELLIPSE, D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_FEATURE_LEVEL_DEFAULT,
+    D2D1_LINE_JOIN_ROUND, D2D1_RENDER_TARGET_PROPERTIES, D2D1_RENDER_TARGET_TYPE_SOFTWARE,
+    D2D1_RENDER_TARGET_USAGE_NONE, D2D1_ROUNDED_RECT, D2D1_STROKE_STYLE_PROPERTIES,
+    D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory,
+    ID2D1DCRenderTarget, ID2D1Factory, ID2D1PathGeometry, ID2D1SolidColorBrush, ID2D1StrokeStyle,
 };
 use windows::Win32::Graphics::DirectWrite::IDWriteTextFormat;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
@@ -46,6 +46,9 @@ use pulsar_core::display::{
 
 /// Below this a tile's ring has no room for a second ring inside it, in DIPs.
 const MIN_COMPANION_RING_DIP: f32 = 24.0;
+/// How dark a tile's legend block is, and how strong the line a full graph reaches.
+const LEGEND_ALPHA: f32 = 0.42;
+const ROOF_ALPHA: f32 = 0.32;
 const SEGMENTS: usize = 10;
 const SEGMENT_DIP: f32 = 6.0;
 const BOLT_DIP: f32 = 10.0;
@@ -171,6 +174,19 @@ impl Frame<'_> {
             .map(|v| self.network_floor.value(key, v));
         self.palette.value_at(kind, part, value)
     }
+}
+
+/// Styles that fill upward, so their full height means something.
+fn has_a_roof(style: GraphStyle) -> bool {
+    matches!(
+        style,
+        GraphStyle::Area
+            | GraphStyle::Line
+            | GraphStyle::Bars
+            | GraphStyle::DotMatrix
+            | GraphStyle::Combined
+            | GraphStyle::Cores
+    )
 }
 
 /// The opposite of the text, so its outline stands out from any graph.
@@ -510,10 +526,18 @@ impl Renderer {
                 trend: frame.trends.contains(&cell.kind),
                 scale,
             };
-            let graphic = style.map_or(TileGraphic::Behind, |s| TileGraphic::of(s, 0, false));
+            let graphic = style.map_or(TileGraphic::Behind, |s| {
+                TileGraphic::of(s, 0, false)
+                    .with_second(frame.text.names.second(cell.kind).is_some())
+            });
             let regions = tile_regions(
                 cell.rect, cell.kind, cell.part, graphic, look, small_px, text,
             );
+            // With tiles off there is nothing for a block to sit in.
+            if let Some(block) = regions.legend.filter(|_| frame.palette.tile.a > 0.0) {
+                let shade = halo_color(frame).with_alpha(LEGEND_ALPHA);
+                self.fill_clipped(cell.rect, block, 4.0 * scale, shade)?;
+            }
             match (style, regions.ring, regions.cores) {
                 (Some(GraphStyle::Ring), Some(ring), _) => {
                     self.draw_rings(frame, cell, ring, scale)?;
@@ -585,6 +609,9 @@ impl Renderer {
                 (Some(style), ..) => self.draw_series(frame, cell, style, regions.graph, scale)?,
                 (None, ..) => {}
             }
+            if let Some(roof) = regions.roof.filter(|_| style.is_some_and(has_a_roof)) {
+                self.fill_rect(roof, frame.palette.text.with_alpha(ROOF_ALPHA))?;
+            }
             if let Some(area) = regions.trend {
                 self.draw_trend(frame, cell, area, scale)?;
             }
@@ -644,18 +671,25 @@ impl Renderer {
                 self.text_at(text, &small, &value, x, y, color(cell.part))?;
             } else {
                 self.draw_label(text, frame, small_px, cell.kind, cell.part, x, top)?;
-                if let Some(second) = frame.text.names.second(cell.kind) {
+                let second = frame.text.names.second(cell.kind);
+                let third = second.is_some() && regions.third_line;
+                let value_y = if third { (top + bottom) / 2.0 } else { bottom };
+                let value = frame.value_text(cell.kind, cell.part);
+                let halo = (graphic == TileGraphic::Behind).then(|| halo_color(frame));
+                self.halo_text_at(text, &small, &value, x, value_y, color(cell.part), halo)?;
+                if let Some(second) = second {
+                    let value = frame.value_text(second, CellPart::Main);
                     let right = regions
                         .cores
                         .map_or(cell.rect.right() - pad, |cores| cores.x - pad / 2.0);
-                    let value = frame.value_text(second, CellPart::Main);
-                    let value_x = right - text.width(&value, small_px);
+                    let second_x = if third {
+                        x
+                    } else {
+                        right - text.width(&value, small_px)
+                    };
                     let color = frame.value_color(second, CellPart::Main, false);
-                    self.text_at(text, &small, &value, value_x, top, color)?;
+                    self.halo_text_at(text, &small, &value, second_x, bottom, color, halo)?;
                 }
-                let value = frame.value_text(cell.kind, cell.part);
-                let halo = (graphic == TileGraphic::Behind).then(|| halo_color(frame));
-                self.halo_text_at(text, &small, &value, x, bottom, color(cell.part), halo)?;
             }
         }
         Ok(())
@@ -1275,11 +1309,16 @@ impl Renderer {
                 let latest = history.latest();
                 let color = palette.graph_at(cell.kind, *part, latest);
                 let fill = meter_fraction(latest.unwrap_or(f64::NAN), max);
-                let band = Rect {
+                let track = Rect {
                     x: area.x,
                     y: area.y + i as f32 * band_h,
-                    w: area.w * fill,
+                    w: area.w,
                     h: band_h,
+                };
+                self.fill_rounded(track, 2.0 * scale, palette.text.with_alpha(0.07))?;
+                let band = Rect {
+                    w: area.w * fill,
+                    ..track
                 };
                 self.fill_rounded(band, 2.0 * scale, color.with_alpha(0.35))?;
                 let edge = 2.0 * scale;
@@ -1305,6 +1344,17 @@ impl Renderer {
             self.series(&area_points(history, area, max), color, fill, 1.25 * scale)?;
         }
         Ok(())
+    }
+
+    /// The part of a rounded rectangle inside `clip`.
+    fn fill_clipped(&self, r: Rect, clip: Rect, radius: f32, color: Color) -> Result<()> {
+        unsafe {
+            self.target
+                .PushAxisAlignedClip(&rect_f(clip), D2D1_ANTIALIAS_MODE_ALIASED);
+        }
+        let filled = self.fill_rounded(r, radius, color);
+        unsafe { self.target.PopAxisAlignedClip() };
+        filled
     }
 
     fn fill_rect(&self, r: Rect, color: Color) -> Result<()> {
@@ -2408,7 +2458,7 @@ mod tests {
     }
 
     #[test]
-    fn a_second_reading_widens_its_tile_and_draws_on_the_label_line() {
+    fn a_second_reading_widens_its_tile_and_shares_the_value_line() {
         let tile = |second| {
             let mut config = Config::default();
             config.display.tile_opacity = Some(0);
@@ -2422,7 +2472,8 @@ mod tests {
                 .find(|c| c.kind == ItemKind::Ram)
                 .unwrap();
             let right = cell.rect.right() - 6.0;
-            let line = (cell.rect.y as i32 + 3..cell.rect.y as i32 + 14)
+            let bottom = (cell.rect.y + cell.rect.h) as i32;
+            let line = (bottom - 14..bottom - 3)
                 .map(|y| alpha_at(&surface, right, y as f32))
                 .max();
             (cell.rect.w, line)
@@ -2435,6 +2486,21 @@ mod tests {
             wide_ink > Some(0x40),
             "the value reaches the tile's right edge"
         );
+    }
+
+    #[test]
+    fn an_idle_graph_still_shows_the_line_a_full_one_reaches() {
+        let (surface, layout) = render_with(DisplayMode::Graph, &[0.0; 60], &Config::default());
+        let cpu = layout
+            .cells
+            .iter()
+            .find(|c| c.kind == ItemKind::Cpu)
+            .unwrap();
+        let x = (cpu.rect.x + cpu.rect.w - 5.0) as i32;
+        let row = |y: f32| pixels(&surface)[(y as i32 * surface.width + x) as usize];
+        let roof = cpu.rect.y + 15.0;
+        assert_ne!(row(roof), row(roof + 3.0));
+        assert_ne!(row(roof), row(roof - 3.0));
     }
 
     #[test]

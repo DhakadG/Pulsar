@@ -19,7 +19,7 @@ pub struct ItemNames {
     up: Option<String>,
     /// The direction whose arrow the connection dot leads, when it is on.
     connection_dot: Option<CellPart>,
-    /// Items whose label line also shows another item's value.
+    /// Items whose tile also shows another item's value.
     seconds: Vec<(ItemKind, ItemKind)>,
 }
 
@@ -79,7 +79,7 @@ impl ItemNames {
         self.down.is_some() || self.up.is_some()
     }
 
-    /// The item whose value shares `kind`'s label line.
+    /// The item whose value shares `kind`'s tile.
     pub fn second(&self, kind: ItemKind) -> Option<ItemKind> {
         self.seconds
             .iter()

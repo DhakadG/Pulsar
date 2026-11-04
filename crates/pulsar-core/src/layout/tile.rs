@@ -4,8 +4,8 @@
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::{
-    CellPart, GRAPH_FONT_SCALE, Labels, PADDING_DIP, Rect, TextMeasure, TileText, cell_icon,
-    cell_label, graph_text_width, inline_slots, network_pair, widest_cell,
+    CellPart, Labels, PADDING_DIP, Rect, TextMeasure, TileText, cell_icon, cell_label,
+    graph_text_width, inline_slots, network_pair, widest_cell,
 };
 use crate::config::GraphStyle;
 
@@ -21,7 +21,8 @@ const RING_INSET_DIP: f32 = 3.0;
 const RING_GAP_DIP: f32 = 4.0;
 const CORES_GAP_DIP: f32 = 5.0;
 const CORES_INSET_DIP: f32 = 4.0;
-const CORE_PITCH_DIP: f32 = 3.0;
+const CORE_PITCH_DIP: f32 = 2.5;
+const BESIDE_GRAPH_DIP: f32 = 30.0;
 const CORE_BAR_GAP_DIP: f32 = 1.0;
 const MIN_CORES_DIP: f32 = 36.0;
 const MAX_CORES_DIP: f32 = 120.0;
@@ -48,6 +49,8 @@ pub enum TileGraphic {
     /// Nothing, or a graph drawn behind the text.
     #[default]
     Behind,
+    /// A graph of its own beside three lines of text.
+    Beside,
     Ring,
     /// One bar per logical processor, plus any empty slot between core types.
     Cores(u16),
@@ -82,6 +85,17 @@ impl TileGraphic {
             | GraphStyle::DotMatrix
             | GraphStyle::MirrorBars
             | GraphStyle::Tint => Self::Behind,
+        }
+    }
+}
+
+impl TileGraphic {
+    /// With a second reading the text fills the tile, so a graph moves aside.
+    pub fn with_second(self, second: bool) -> Self {
+        if second && self == Self::Behind {
+            Self::Beside
+        } else {
+            self
         }
     }
 }
@@ -159,7 +173,7 @@ fn ring_diameter(tile_h: f32, scale: f32) -> f32 {
 }
 
 fn cores_width(count: u16, scale: f32) -> f32 {
-    let pitch = (CORE_PITCH_DIP * scale).round().max(2.0);
+    let pitch = (CORE_PITCH_DIP * scale).round().max(3.0);
     let gap = (CORE_BAR_GAP_DIP * scale).round().max(1.0);
     (f32::from(count) * pitch - gap).clamp(MIN_CORES_DIP * scale, MAX_CORES_DIP * scale)
 }
@@ -209,6 +223,8 @@ pub fn tile_chrome(
     });
     let beside = match graphic {
         TileGraphic::Behind => 0.0,
+        TileGraphic::Beside if look.vertical_bar => 0.0,
+        TileGraphic::Beside => (BESIDE_GRAPH_DIP + CORES_GAP_DIP) * scale,
         TileGraphic::Ring | TileGraphic::Cores(_) | TileGraphic::Heat(_) if look.vertical_bar => {
             0.0
         }
@@ -255,6 +271,14 @@ fn trend_room(graphic: TileGraphic, look: TileLook<'_>) -> f32 {
     }
 }
 
+/// Whether a tile with bars beside its text has room for a line more.
+pub fn third_line(graphic: TileGraphic, tile_h: f32, px: f32) -> bool {
+    matches!(
+        graphic,
+        TileGraphic::Cores(_) | TileGraphic::Heat(_) | TileGraphic::Beside
+    ) && tile_h >= 3.0 * px * LABEL_LINE_EM
+}
+
 /// Where each part of a tile is drawn; `px` is the size of its text.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TileRegions {
@@ -272,6 +296,12 @@ pub struct TileRegions {
     pub text_x: f32,
     /// For a graph behind the text.
     pub graph: Rect,
+    /// The darker block the label sits in, above or beside the graph.
+    pub legend: Option<Rect>,
+    /// The line a full graph reaches.
+    pub roof: Option<Rect>,
+    /// The tile's second reading has a line of its own.
+    pub third_line: bool,
 }
 
 pub fn tile_regions(
@@ -346,7 +376,14 @@ pub fn tile_regions(
         let text_w = if look.inline {
             inline_slots(kind, part, look.text, px, scale, m).1
         } else {
-            graph_text_width(kind, part, look.text, px / GRAPH_FONT_SCALE, m)
+            graph_text_width(
+                kind,
+                part,
+                look.text,
+                px,
+                third_line(graphic, rect.h, px),
+                m,
+            )
         };
         let left = (x + text_w + CORES_GAP_DIP * scale).round();
         let right = (rect.right() - PADDING_DIP * scale).round();
@@ -358,8 +395,11 @@ pub fn tile_regions(
             h: (rect.h - 2.0 * inset).round().max(1.0),
         }
     };
-    let cores = matches!(graphic, TileGraphic::Cores(_) | TileGraphic::Heat(_))
-        .then(|| if look.vertical_bar { graph } else { beside(x) });
+    let cores = matches!(
+        graphic,
+        TileGraphic::Cores(_) | TileGraphic::Heat(_) | TileGraphic::Beside
+    )
+    .then(|| if look.vertical_bar { graph } else { beside(x) });
     let is_strip = matches!(graphic, TileGraphic::Segments | TileGraphic::Spark);
     let below = is_strip && strip_below(kind, part, look, rect.h, px, m);
     let strip = is_strip.then(|| {
@@ -400,10 +440,35 @@ pub fn tile_regions(
     let labelled = !look.inline
         && !look.text.vertical_labels
         && network_pair(kind, part, look.text.upload_on_top).is_none();
+    let mut legend = None;
+    let mut roof = None;
     if labelled {
         let label_h = (LABEL_TOP_DIP * scale + px * LABEL_LINE_EM).round();
         graph.y = rect.y + label_h;
         graph.h = (rect.y + rect.h - inset - graph.y).max(1.0);
+        if graphic == TileGraphic::Behind {
+            legend = Some(Rect { h: label_h, ..rect });
+            roof = Some(Rect {
+                x: rect.x,
+                y: graph.y,
+                w: rect.w,
+                h: scale.round().max(1.0),
+            });
+        }
+    }
+    if let Some(area) = cores.filter(|_| !look.vertical_bar) {
+        if graphic == TileGraphic::Beside {
+            graph = area;
+        }
+        let edge = area.x - CORES_GAP_DIP * scale / 2.0;
+        legend = Some(Rect {
+            w: (edge - rect.x).round(),
+            ..rect
+        });
+        roof = Some(Rect {
+            h: scale.round().max(1.0),
+            ..area
+        });
     }
     TileRegions {
         stack,
@@ -415,5 +480,8 @@ pub fn tile_regions(
         strip_below: below,
         text_x: x,
         graph,
+        legend,
+        roof,
+        third_line: third_line(graphic, rect.h, px),
     }
 }

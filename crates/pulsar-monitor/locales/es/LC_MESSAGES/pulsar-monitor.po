@@ -1725,8 +1725,8 @@ msgid "Second reading"
 msgstr "Segunda lectura"
 
 #: ui/settings.slint
-msgid "Graph mode: another item's value on this tile's label line. Turn that item off to save a tile."
-msgstr "Modo gráfico: el valor de otro elemento en la línea de la etiqueta de este mosaico. Desactiva ese elemento para ahorrar un mosaico."
+msgid "Graph mode: another item's value under this tile's own, with the graph beside them. Turn that item off to save a tile."
+msgstr "Modo gráfico: el valor de otro elemento bajo el de este mosaico, con la gráfica al lado. Desactiva ese elemento para ahorrar un mosaico."
 
 #: ui/settings.slint
 msgid "Popup width"

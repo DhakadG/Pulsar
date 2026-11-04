@@ -1723,7 +1723,7 @@ msgid "Second reading"
 msgstr ""
 
 #: ui/settings.slint
-msgid "Graph mode: another item's value on this tile's label line. Turn that item off to save a tile."
+msgid "Graph mode: another item's value under this tile's own, with the graph beside them. Turn that item off to save a tile."
 msgstr ""
 
 #: ui/settings.slint
