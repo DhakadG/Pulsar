@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use crate::config::{MemoryUnit, RateUnit, TemperatureUnit, Units};
 use crate::metric::Unit;
@@ -7,7 +7,15 @@ const PLACEHOLDER: &str = "—";
 
 static FAHRENHEIT: AtomicBool = AtomicBool::new(false);
 static NETWORK_BITS: AtomicBool = AtomicBool::new(false);
-static MEMORY_BYTES: AtomicBool = AtomicBool::new(false);
+static MEMORY: AtomicU8 = AtomicU8::new(0);
+static GPU_MEMORY: AtomicU8 = AtomicU8::new(0);
+static COMPACT: AtomicBool = AtomicBool::new(false);
+
+const MEMORY_UNITS: [MemoryUnit; 3] = [
+    MemoryUnit::Percent,
+    MemoryUnit::Bytes,
+    MemoryUnit::UsedTotal,
+];
 
 /// Sets the units every later `format_value` call in this process uses.
 pub fn set_units(units: Units) {
@@ -16,7 +24,9 @@ pub fn set_units(units: Units) {
         Ordering::Relaxed,
     );
     NETWORK_BITS.store(units.network == RateUnit::Bits, Ordering::Relaxed);
-    MEMORY_BYTES.store(units.memory == MemoryUnit::Bytes, Ordering::Relaxed);
+    MEMORY.store(units.memory as u8, Ordering::Relaxed);
+    GPU_MEMORY.store(units.gpu_memory as u8, Ordering::Relaxed);
+    COMPACT.store(units.compact, Ordering::Relaxed);
 }
 
 pub fn temperature(celsius: f64) -> (f64, &'static str) {
@@ -40,11 +50,9 @@ pub fn units() -> Units {
         } else {
             RateUnit::Bytes
         },
-        memory: if MEMORY_BYTES.load(Ordering::Relaxed) {
-            MemoryUnit::Bytes
-        } else {
-            MemoryUnit::Percent
-        },
+        memory: MEMORY_UNITS[usize::from(MEMORY.load(Ordering::Relaxed))],
+        gpu_memory: MEMORY_UNITS[usize::from(GPU_MEMORY.load(Ordering::Relaxed))],
+        compact: COMPACT.load(Ordering::Relaxed),
     }
 }
 
@@ -55,6 +63,18 @@ pub fn format_value(value: f64, unit: Unit) -> String {
 }
 
 pub fn format_in(value: f64, unit: Unit, units: Units) -> String {
+    let text = full_text(value, unit, units);
+    if units.compact && compact_widest(unit, units).is_some() {
+        let joined = text.replace(' ', "");
+        ["KB", "MB", "GB", "TB"]
+            .iter()
+            .fold(joined, |text, long| text.replace(long, &long[..1]))
+    } else {
+        text
+    }
+}
+
+fn full_text(value: f64, unit: Unit, units: Units) -> String {
     if !value.is_finite() {
         return PLACEHOLDER.to_string();
     }
@@ -110,7 +130,26 @@ pub fn widest_value(unit: Unit) -> &'static str {
     widest_in(unit, units())
 }
 
+fn compact_widest(unit: Unit, units: Units) -> Option<&'static str> {
+    Some(match unit {
+        Unit::Bytes => "99.9G",
+        Unit::NetworkRate if units.network == RateUnit::Bits => "99.9Mbps",
+        Unit::BytesPerSec | Unit::NetworkRate => "99.9M/s",
+        Unit::Millis => "999ms",
+        Unit::MHz => "9.99GHz",
+        Unit::Rpm => "99999RPM",
+        Unit::Watts => "999W",
+        Unit::FramesPerSec => "9999fps",
+        _ => return None,
+    })
+}
+
 pub fn widest_in(unit: Unit, units: Units) -> &'static str {
+    if units.compact
+        && let Some(widest) = compact_widest(unit, units)
+    {
+        return widest;
+    }
     match unit {
         Unit::Percent => "100%",
         Unit::Bytes => "99.9 GB",
@@ -217,6 +256,7 @@ mod tests {
             temperature: TemperatureUnit::Fahrenheit,
             network: RateUnit::Bits,
             memory: MemoryUnit::Bytes,
+            ..Units::default()
         };
         assert_eq!(format_in(45.0, Unit::Celsius, other), "113°F");
         assert_eq!(format_in(-40.0, Unit::Celsius, other), "-40°F");
@@ -244,6 +284,40 @@ mod tests {
                         "{formatted:?} is wider than {widest:?}"
                     );
                 }
+            }
+            v = v * 1.07 + 1.0;
+        }
+    }
+
+    #[test]
+    fn compact_values_drop_the_space_and_stay_within_their_width() {
+        let compact = Units {
+            compact: true,
+            ..Units::default()
+        };
+        let gib = 1024.0 * 1024.0 * 1024.0;
+        assert_eq!(format_in(17.9 * gib, Unit::Bytes, compact), "17.9G");
+        assert_eq!(format_in(512.0, Unit::Bytes, compact), "512B");
+        assert_eq!(format_in(13_200.0, Unit::NetworkRate, compact), "12.9K/s");
+        assert_eq!(format_in(3.7, Unit::Watts, compact), "3.7W");
+        assert_eq!(format_in(2790.0, Unit::MHz, compact), "2.79GHz");
+        assert_eq!(format_in(59.0, Unit::Celsius, compact), "59°C");
+        assert_eq!(format_in(f64::NAN, Unit::Bytes, compact), "—");
+        let bits = Units {
+            network: RateUnit::Bits,
+            ..compact
+        };
+        let mut v: f64 = 0.0;
+        while v < 1e13 {
+            for (unit, units) in [
+                (Unit::Bytes, compact),
+                (Unit::NetworkRate, compact),
+                (Unit::NetworkRate, bits),
+                (Unit::Watts, compact),
+            ] {
+                let text = format_in(v, unit, units);
+                let widest = widest_in(unit, units);
+                assert!(text.chars().count() <= widest.chars().count(), "{text:?}");
             }
             v = v * 1.07 + 1.0;
         }

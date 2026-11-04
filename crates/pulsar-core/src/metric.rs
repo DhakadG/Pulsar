@@ -44,11 +44,12 @@ pub enum ItemKind {
     Battery,
     Fps,
     GpuPower,
+    GpuClock,
 }
 
 impl ItemKind {
     /// Default display order; adjacent pairs share a text-mode column.
-    pub const ALL: [ItemKind; 16] = [
+    pub const ALL: [ItemKind; 17] = [
         ItemKind::Cpu,
         ItemKind::CpuTemp,
         ItemKind::CpuPower,
@@ -59,6 +60,7 @@ impl ItemKind {
         ItemKind::GpuTemp,
         ItemKind::GpuMemory,
         ItemKind::GpuPower,
+        ItemKind::GpuClock,
         ItemKind::Disk,
         ItemKind::DiskTemp,
         ItemKind::Network,
@@ -82,7 +84,7 @@ impl ItemKind {
             ItemKind::DiskTemp => SourceId::DriveTemps,
             ItemKind::Battery => SourceId::Battery,
             ItemKind::Fps => SourceId::Frames,
-            ItemKind::GpuPower => SourceId::GpuPower,
+            ItemKind::GpuPower | ItemKind::GpuClock => SourceId::GpuPower,
         }
     }
 
@@ -104,6 +106,7 @@ impl ItemKind {
             ItemKind::Battery => crate::tr!("BAT"),
             ItemKind::Fps => crate::tr!("FPS"),
             ItemKind::GpuPower => crate::tr!("GPWR"),
+            ItemKind::GpuClock => crate::tr!("GCLK"),
         }
     }
 
@@ -126,6 +129,7 @@ impl ItemKind {
             ItemKind::Battery => "E",
             ItemKind::Fps => "R",
             ItemKind::GpuPower => "Q",
+            ItemKind::GpuClock => "O",
         }
     }
 }
@@ -189,12 +193,14 @@ pub enum MetricKey {
     GpuSharedBytes,
     /// The fullest card's.
     GpuMemoryPercent,
-    /// The bytes in use that `GpuMemoryPercent` counts.
+    /// The bytes in use that `GpuMemoryPercent` counts, and out of how many.
     GpuMemoryUsedBytes,
+    GpuMemoryTotalBytes,
     /// By slot in `GpuSlots`.
     GpuAdapterUtil(u8),
     GpuAdapterMemoryPercent(u8),
     GpuAdapterMemoryUsedBytes(u8),
+    GpuAdapterMemoryTotalBytes(u8),
     GpuAdapterDedicatedBytes(u8),
     GpuAdapterSharedBytes(u8),
     GpuAdapterTempC(u8),
@@ -204,6 +210,8 @@ pub enum MetricKey {
     GpuPowerPercent,
     /// The NVIDIA cards that report it, together.
     GpuPowerW,
+    /// The fastest NVIDIA card's core clock.
+    GpuClockMhz,
     GpuMemClockMhz,
     GpuHotSpotC,
     GpuMemTempC,
@@ -314,6 +322,7 @@ impl MetricKey {
             GpuAdapterUtil(slot)
             | GpuAdapterMemoryPercent(slot)
             | GpuAdapterMemoryUsedBytes(slot)
+            | GpuAdapterMemoryTotalBytes(slot)
             | GpuAdapterDedicatedBytes(slot)
             | GpuAdapterSharedBytes(slot)
             | GpuAdapterTempC(slot) => Some(slot),
@@ -365,7 +374,9 @@ impl MetricKey {
             | GpuDedicatedTotalBytes
             | GpuSharedBytes
             | GpuMemoryUsedBytes
+            | GpuMemoryTotalBytes
             | GpuAdapterMemoryUsedBytes(_)
+            | GpuAdapterMemoryTotalBytes(_)
             | GpuAdapterDedicatedBytes(_)
             | GpuAdapterSharedBytes(_)
             | NetDownTotalBytes
@@ -381,6 +392,7 @@ impl MetricKey {
                 Unit::FramesPerSec
             }
             CpuClockMhz
+            | GpuClockMhz
             | GpuMemClockMhz
             | CpuCoreClockMhz(_)
             | RingClockMhz

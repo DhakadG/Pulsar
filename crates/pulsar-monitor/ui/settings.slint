@@ -29,6 +29,7 @@ export struct ItemRow {
     // Empty uses the default, which is shown in its place.
     label: string,
     short-label: string,
+    second: int,
     default-label: string,
     default-short-label: string,
     expanded: bool,
@@ -1099,6 +1100,7 @@ export component SettingsWindow inherits Window {
     in-out property <int> fallback-margin-px;
     in-out property <int> font-size-pt;
     in-out property <int> text-item-gap;
+    in-out property <int> group-gap;
     in-out property <int> text-label-gap;
     in-out property <int> text-row-gap;
     in-out property <bool> show-on-all-taskbars;
@@ -1150,6 +1152,12 @@ export component SettingsWindow inherits Window {
     in-out property <int> load-temperature-moderate;
     in-out property <int> load-temperature-high;
     in-out property <int> load-temperature-critical;
+    in-out property <int> load-gpu-temperature-moderate;
+    in-out property <int> load-gpu-temperature-high;
+    in-out property <int> load-gpu-temperature-critical;
+    in-out property <int> load-power-moderate;
+    in-out property <int> load-power-high;
+    in-out property <int> load-power-critical;
     in-out property <int> load-ping-moderate;
     in-out property <int> load-ping-high;
     in-out property <int> load-ping-critical;
@@ -1183,6 +1191,8 @@ export component SettingsWindow inherits Window {
     in-out property <bool> color-labels;
     in-out property <int> temperature-unit;
     in-out property <int> memory-unit;
+    in-out property <int> gpu-memory-unit;
+    in-out property <bool> compact-values;
     in-out property <int> network-unit;
     in-out property <int> min-down;
     in-out property <int> min-down-unit;
@@ -1209,6 +1219,7 @@ export component SettingsWindow inherits Window {
     in property <[string]> color-modes;
     in property <[string]> popup-details;
     in property <[string]> item-popup-details;
+    in property <[string]> item-seconds;
     in property <string> diagnostics-status;
     in property <string> update-status;
     in property <bool> update-checking;
@@ -1250,7 +1261,7 @@ export component SettingsWindow inherits Window {
     in property <[string]> cpu-widget-item-styles;
     in property <[string]> widget-item-details;
     in-out property <bool> per-drive;
-    in-out property <bool> drive-used;
+    in-out property <int> drive-value;
     in-out property <bool> per-gpu;
     in-out property <bool> per-adapter;
     property <bool> confirm-reset;
@@ -1651,6 +1662,19 @@ export component SettingsWindow inherits Window {
                                 }
                             }
                             SettingRow {
+                                title: @tr("Second reading");
+                                description: @tr("Graph mode: another item's value on this tile's label line. Turn that item off to save a tile.");
+                                search-key: row.id + "/Second reading";
+                                padding-top: 4px;
+                                padding-bottom: 4px;
+                                ComboBox {
+                                    width: 200px;
+                                    model: root.item-seconds;
+                                    current-index: row.second;
+                                    selected => { root.item-choice(i, 8, self.current-index); }
+                                }
+                            }
+                            SettingRow {
                                 title: @tr("Popup detail");
                                 search-key: row.id + "/Popup detail";
                                 padding-top: 4px;
@@ -1782,6 +1806,39 @@ export component SettingsWindow inherits Window {
                             moderate <=> root.load-temperature-moderate;
                             high <=> root.load-temperature-high;
                             critical <=> root.load-temperature-critical;
+                            edited => { root.changed(); }
+                        }
+                    }
+                    Divider { }
+                    SettingRow {
+                        title: root.alert-fahrenheit ? @tr("GPU temperature (°F)") : @tr("GPU temperature (°C)");
+                        description: root.alert-fahrenheit ? @tr("Default: 158, 176, 194") : @tr("Default: 70, 80, 90");
+                        LoadThresholdRibbon {
+                            low-color: root.load-low-shown;
+                            moderate-color: root.load-moderate-shown;
+                            high-color: root.load-high-shown;
+                            critical-color: root.load-critical-shown;
+                            minimum: root.alert-fahrenheit ? 34 : 1;
+                            maximum: root.alert-fahrenheit ? 302 : 150;
+                            moderate <=> root.load-gpu-temperature-moderate;
+                            high <=> root.load-gpu-temperature-high;
+                            critical <=> root.load-gpu-temperature-critical;
+                            edited => { root.changed(); }
+                        }
+                    }
+                    Divider { }
+                    SettingRow {
+                        title: @tr("Power (W)");
+                        description: @tr("Default: 50, 100, 150");
+                        LoadThresholdRibbon {
+                            low-color: root.load-low-shown;
+                            moderate-color: root.load-moderate-shown;
+                            high-color: root.load-high-shown;
+                            critical-color: root.load-critical-shown;
+                            maximum: 1000;
+                            moderate <=> root.load-power-moderate;
+                            high <=> root.load-power-high;
+                            critical <=> root.load-power-critical;
                             edited => { root.changed(); }
                         }
                     }
@@ -1955,6 +2012,19 @@ export component SettingsWindow inherits Window {
                         }
                     }
                     if root.mode == 1: Divider { }
+                    OptionalRow {
+                        shown: root.mode == 0;
+                        title: @tr("Space between devices");
+                        description: @tr("Extra pixels between the tiles of different devices, such as CPU and GPU.");
+                        SpinBox {
+                            width: 140px;
+                            minimum: 0;
+                            maximum: 24;
+                            value <=> root.group-gap;
+                            edited => { root.changed(); }
+                        }
+                    }
+                    if root.mode == 0: Divider { }
                     OptionalRow {
                         shown: root.mode == 1;
                         title: @tr("Space between items");
@@ -2630,12 +2700,32 @@ export component SettingsWindow inherits Window {
                     Divider { }
                     SettingRow {
                         title: @tr("Memory use");
-                        description: @tr("For the memory and GPU memory items. Their graphs and colors still follow how full the memory is.");
+                        description: @tr("For the memory item. Its graph and colors still follow how full the memory is.");
                         ComboBox {
                             width: 200px;
-                            model: [@tr("Percent used"), @tr("Amount used")];
+                            model: [@tr("Percent used"), @tr("Amount used"), @tr("Used and total")];
                             current-index <=> root.memory-unit;
                             selected => { root.changed(); }
+                        }
+                    }
+                    Divider { }
+                    SettingRow {
+                        title: @tr("GPU memory use");
+                        description: @tr("The same for the GPU memory item.");
+                        ComboBox {
+                            width: 200px;
+                            model: [@tr("Percent used"), @tr("Amount used"), @tr("Used and total")];
+                            current-index <=> root.gpu-memory-unit;
+                            selected => { root.changed(); }
+                        }
+                    }
+                    Divider { }
+                    SettingRow {
+                        title: @tr("Compact values");
+                        description: @tr("17.9G instead of 17.9 GB, and 15W instead of 15 W, for narrower tiles.");
+                        Switch {
+                            checked <=> root.compact-values;
+                            toggled => { root.changed(); }
                         }
                     }
                 }
@@ -2675,14 +2765,9 @@ export component SettingsWindow inherits Window {
                         title: @tr("Drive value");
                         ComboBox {
                             width: 200px;
-                            model: [@tr("Activity"), @tr("Used space")];
-                            current-index: root.drive-used ? 1 : 0;
-                            property <bool> wanted: root.drive-used;
-                            changed wanted => { self.current-index = self.wanted ? 1 : 0; }
-                            selected => {
-                                root.drive-used = self.current-index == 1;
-                                root.changed();
-                            }
+                            model: [@tr("Activity"), @tr("Used space"), @tr("Free space")];
+                            current-index <=> root.drive-value;
+                            selected => { root.changed(); }
                         }
                     }
                 }

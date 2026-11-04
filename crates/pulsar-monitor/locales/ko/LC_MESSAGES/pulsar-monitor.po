@@ -517,6 +517,10 @@ msgid "Fan"
 msgstr "팬"
 
 #: src/details/pages.rs src/names.rs src/popup/content.rs
+msgid "GPU clock"
+msgstr "GPU 클럭"
+
+#: src/details/pages.rs src/names.rs src/popup/content.rs
 msgid "GPU power"
 msgstr "GPU 전력"
 
@@ -884,7 +888,7 @@ msgstr "그래프"
 msgid "Translucent background"
 msgstr "반투명 배경"
 
-#: src/menu.rs
+#: src/menu.rs src/settings/main.rs
 msgid "None"
 msgstr "없음"
 
@@ -1308,7 +1312,7 @@ msgstr "보냄"
 msgid "Since Pulsar started"
 msgstr "Pulsar 시작 이후"
 
-#: src/popup/content.rs
+#: src/popup/content.rs ui/settings.slint
 msgid "Free space"
 msgstr "사용 가능한 공간"
 
@@ -1717,6 +1721,14 @@ msgid "Color"
 msgstr "색"
 
 #: ui/settings.slint
+msgid "Second reading"
+msgstr "두 번째 값"
+
+#: ui/settings.slint
+msgid "Graph mode: another item's value on this tile's label line. Turn that item off to save a tile."
+msgstr "그래프 모드: 이 타일의 레이블 줄에 다른 항목의 값을 표시합니다. 그 항목을 끄면 타일 하나를 줄일 수 있습니다."
+
+#: ui/settings.slint
 msgid "Popup width"
 msgstr "팝업 너비"
 
@@ -1775,6 +1787,22 @@ msgstr "기본값: 158, 176, 194"
 #: ui/settings.slint
 msgid "Default: 70, 80, 90"
 msgstr "기본값: 70, 80, 90"
+
+#: ui/settings.slint
+msgid "GPU temperature (°F)"
+msgstr "GPU 온도(°F)"
+
+#: ui/settings.slint
+msgid "GPU temperature (°C)"
+msgstr "GPU 온도(°C)"
+
+#: ui/settings.slint
+msgid "Power (W)"
+msgstr "전력(W)"
+
+#: ui/settings.slint
+msgid "Default: 50, 100, 150"
+msgstr "기본값: 50, 100, 150"
 
 #: ui/settings.slint
 msgid "Ping (ms)"
@@ -1887,6 +1915,14 @@ msgstr "글꼴 크기"
 #: ui/settings.slint
 msgid "Points. On the taskbar, the text of two-line graphs only grows as far as the taskbar can hold it."
 msgstr "포인트 단위입니다. 작업 표시줄에서는 두 줄 그래프의 글자가 작업 표시줄에 들어가는 크기까지만 커집니다."
+
+#: ui/settings.slint
+msgid "Space between devices"
+msgstr "장치 사이 간격"
+
+#: ui/settings.slint
+msgid "Extra pixels between the tiles of different devices, such as CPU and GPU."
+msgstr "CPU와 GPU처럼 서로 다른 장치의 타일 사이에 추가하는 픽셀입니다."
 
 #: ui/settings.slint
 msgid "Space between items"
@@ -2357,8 +2393,8 @@ msgid "Memory use"
 msgstr "메모리 사용량"
 
 #: ui/settings.slint
-msgid "For the memory and GPU memory items. Their graphs and colors still follow how full the memory is."
-msgstr "메모리 및 GPU 메모리 항목에 적용됩니다. 그래프와 색상은 계속 메모리가 얼마나 찼는지를 따릅니다."
+msgid "For the memory item. Its graph and colors still follow how full the memory is."
+msgstr "메모리 항목에 적용됩니다. 그래프와 색상은 계속 메모리가 얼마나 찼는지를 따릅니다."
 
 #: ui/settings.slint
 msgid "Percent used"
@@ -2367,6 +2403,26 @@ msgstr "사용 비율"
 #: ui/settings.slint
 msgid "Amount used"
 msgstr "사용량"
+
+#: ui/settings.slint
+msgid "Used and total"
+msgstr "사용량과 전체"
+
+#: ui/settings.slint
+msgid "GPU memory use"
+msgstr "GPU 메모리 사용량"
+
+#: ui/settings.slint
+msgid "The same for the GPU memory item."
+msgstr "GPU 메모리 항목에도 같게 적용합니다."
+
+#: ui/settings.slint
+msgid "Compact values"
+msgstr "간결한 값"
+
+#: ui/settings.slint
+msgid "17.9G instead of 17.9 GB, and 15W instead of 15 W, for narrower tiles."
+msgstr "타일을 좁히기 위해 17.9 GB 대신 17.9G, 15 W 대신 15W로 표시합니다."
 
 #: ui/settings.slint
 msgid "Disks"
@@ -2595,14 +2651,6 @@ msgstr "CPU 온도(°C)"
 #: ui/settings.slint
 msgid "When it stays at or above this for half a minute. Needs the sensor service."
 msgstr "30초 동안 이 값 이상이 유지될 때. 센서 서비스가 필요합니다."
-
-#: ui/settings.slint
-msgid "GPU temperature (°F)"
-msgstr "GPU 온도(°F)"
-
-#: ui/settings.slint
-msgid "GPU temperature (°C)"
-msgstr "GPU 온도(°C)"
 
 #: ui/settings.slint
 msgid "When it stays at or above this for half a minute."

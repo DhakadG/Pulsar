@@ -342,7 +342,9 @@ fn push(ui: &SettingsWindow, f: &Form, choices: &mut Choices) {
     ui.set_value_color_light(f.value_color_light.as_str().into());
     ui.set_color_labels(f.color_labels);
     ui.set_temperature_unit(i32::from(f.fahrenheit));
-    ui.set_memory_unit(i32::from(f.memory_bytes));
+    ui.set_memory_unit(f.memory_unit);
+    ui.set_gpu_memory_unit(f.gpu_memory_unit);
+    ui.set_compact_values(f.compact_values);
     ui.set_network_unit(i32::from(f.network_bits));
     ui.set_upload_on_top(f.upload_on_top);
     ui.set_network_show(f.network_show);
@@ -453,11 +455,12 @@ fn push(ui: &SettingsWindow, f: &Form, choices: &mut Choices) {
         .collect();
     ui.set_drive_rows(ModelRc::new(VecModel::from(drives)));
     ui.set_per_drive(!f.drives.is_empty());
-    ui.set_drive_used(f.drive_used);
+    ui.set_drive_value(f.drive_value);
     ui.set_offset_px(f.offset_px);
     ui.set_fallback_margin_px(f.fallback_margin_px);
     ui.set_font_size_pt(f.font_size_pt);
     ui.set_text_item_gap(f.text_item_gap);
+    ui.set_group_gap(f.group_gap);
     ui.set_text_label_gap(f.text_label_gap);
     ui.set_text_row_gap(f.text_row_gap);
     ui.set_show_on_all_taskbars(f.show_on_all_taskbars);
@@ -496,6 +499,7 @@ fn push(ui: &SettingsWindow, f: &Form, choices: &mut Choices) {
                 popup_graph_height: r.popup_graph_height,
                 tile_width: r.tile_width,
                 tile_height: r.tile_height,
+                second: r.second,
                 label: r.label.as_str().into(),
                 short_label: r.short_label.as_str().into(),
                 default_label: r.kind.label().into(),
@@ -518,6 +522,12 @@ fn push(ui: &SettingsWindow, f: &Form, choices: &mut Choices) {
     ui.set_load_temperature_moderate(f.load_temperature[0]);
     ui.set_load_temperature_high(f.load_temperature[1]);
     ui.set_load_temperature_critical(f.load_temperature[2]);
+    ui.set_load_gpu_temperature_moderate(f.load_gpu_temperature[0]);
+    ui.set_load_gpu_temperature_high(f.load_gpu_temperature[1]);
+    ui.set_load_gpu_temperature_critical(f.load_gpu_temperature[2]);
+    ui.set_load_power_moderate(f.load_power[0]);
+    ui.set_load_power_high(f.load_power[1]);
+    ui.set_load_power_critical(f.load_power[2]);
     ui.set_load_ping_moderate(f.load_ping[0]);
     ui.set_load_ping_high(f.load_ping[1]);
     ui.set_load_ping_critical(f.load_ping[2]);
@@ -579,6 +589,7 @@ fn pull(ui: &SettingsWindow, kinds: &[ItemKind], choices: &Choices) -> Form {
         fallback_margin_px: ui.get_fallback_margin_px(),
         font_size_pt: ui.get_font_size_pt(),
         text_item_gap: ui.get_text_item_gap(),
+        group_gap: ui.get_group_gap(),
         text_label_gap: ui.get_text_label_gap(),
         text_row_gap: ui.get_text_row_gap(),
         show_on_all_taskbars: ui.get_show_on_all_taskbars(),
@@ -612,6 +623,7 @@ fn pull(ui: &SettingsWindow, kinds: &[ItemKind], choices: &Choices) -> Form {
                 trend: r.trend,
                 tile_width: r.tile_width,
                 tile_height: r.tile_height,
+                second: r.second,
                 label: r.label.to_string(),
                 short_label: r.short_label.to_string(),
                 widget_style: w.as_ref().map_or(0, |w| w.style),
@@ -645,6 +657,16 @@ fn pull(ui: &SettingsWindow, kinds: &[ItemKind], choices: &Choices) -> Form {
             ui.get_load_temperature_high(),
             ui.get_load_temperature_critical(),
         ],
+        load_gpu_temperature: [
+            ui.get_load_gpu_temperature_moderate(),
+            ui.get_load_gpu_temperature_high(),
+            ui.get_load_gpu_temperature_critical(),
+        ],
+        load_power: [
+            ui.get_load_power_moderate(),
+            ui.get_load_power_high(),
+            ui.get_load_power_critical(),
+        ],
         load_ping: [
             ui.get_load_ping_moderate(),
             ui.get_load_ping_high(),
@@ -664,7 +686,7 @@ fn pull(ui: &SettingsWindow, kinds: &[ItemKind], choices: &Choices) -> Form {
         } else {
             Vec::new()
         },
-        drive_used: ui.get_drive_used(),
+        drive_value: ui.get_drive_value(),
         gpus: ticked(ui.get_per_gpu(), &ui.get_gpu_rows(), &choices.saved_gpus),
         adapters: ticked(
             ui.get_per_adapter(),
@@ -684,7 +706,9 @@ fn pull(ui: &SettingsWindow, kinds: &[ItemKind], choices: &Choices) -> Form {
             .map(|l| l.code.to_string())
             .unwrap_or_default(),
         fahrenheit: ui.get_temperature_unit() == 1,
-        memory_bytes: ui.get_memory_unit() == 1,
+        memory_unit: ui.get_memory_unit(),
+        gpu_memory_unit: ui.get_gpu_memory_unit(),
+        compact_values: ui.get_compact_values(),
         network_bits: ui.get_network_unit() == 1,
         upload_on_top: ui.get_upload_on_top(),
         network_show: ui.get_network_show(),
@@ -859,6 +883,11 @@ fn localize(ui: &SettingsWindow) {
         .map(|&d| names::detail_name(d).into())
         .collect();
     ui.set_popup_details(strings(details.clone()));
+    ui.set_item_seconds(strings(
+        std::iter::once(tr!("None").into())
+            .chain(ItemKind::ALL.iter().map(|&k| names::item_name(k).into()))
+            .collect(),
+    ));
     ui.set_item_popup_details(strings(
         std::iter::once(tr!("Same as other items").into())
             .chain(details.clone())
@@ -1285,6 +1314,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     5 => r.tile_width = value,
                     6 => r.tile_height = value,
                     7 => r.trend = value != 0,
+                    8 => r.second = value,
                     _ => r.popup = value,
                 });
                 ui.invoke_changed();

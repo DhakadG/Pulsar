@@ -22,6 +22,7 @@ fn item_columns(kind: ItemKind) -> &'static [MetricKey] {
         ItemKind::GpuTemp => &[GpuTempC],
         ItemKind::GpuMemory => &[GpuMemoryPercent],
         ItemKind::GpuPower => &[GpuPowerW],
+        ItemKind::GpuClock => &[GpuClockMhz],
         ItemKind::Disk => &[DiskActivePercent, DiskReadBps, DiskWriteBps],
         ItemKind::DiskTemp => &[DiskTempMaxC],
         ItemKind::Network => &[NetDownBps, NetUpBps],

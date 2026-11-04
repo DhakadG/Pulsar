@@ -149,6 +149,10 @@ impl GpuSlots {
                 MetricKey::GpuAdapterMemoryUsedBytes(slot),
                 &readings.memory_used,
             );
+            set(
+                MetricKey::GpuAdapterMemoryTotalBytes(slot),
+                &readings.memory_total,
+            );
         }
     }
 }
@@ -164,8 +168,9 @@ pub struct GpuReadings {
     pub shared: HashMap<u64, f64>,
     pub temp_c: HashMap<u64, f64>,
     pub memory_percent: HashMap<u64, f64>,
-    /// The bytes `memory_percent` counts as in use.
+    /// The bytes `memory_percent` counts as in use, and out of how many.
     pub memory_used: HashMap<u64, f64>,
+    pub memory_total: HashMap<u64, f64>,
 }
 
 #[cfg(test)]
@@ -289,6 +294,7 @@ mod tests {
             temp_c: HashMap::from([(1, 80.0), (2, 40.0)]),
             memory_percent: HashMap::from([(1, 75.0), (2, 25.0)]),
             memory_used: HashMap::from([(1, 6.0), (2, 5.0)]),
+            memory_total: HashMap::from([(1, 8.0), (2, 20.0)]),
         };
         let mut s = Snapshot::default();
         slots.publish(&readings, &mut s);
@@ -306,6 +312,7 @@ mod tests {
         assert_eq!(s.get(MetricKey::GpuAdapterTempC(1)), Some(40.0));
         assert_eq!(s.get(MetricKey::GpuAdapterMemoryPercent(1)), Some(25.0));
         assert_eq!(s.get(MetricKey::GpuAdapterMemoryUsedBytes(1)), Some(5.0));
+        assert_eq!(s.get(MetricKey::GpuAdapterMemoryTotalBytes(1)), Some(20.0));
     }
 
     #[test]

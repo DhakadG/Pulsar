@@ -321,6 +321,7 @@ fn item_sources(kind: ItemKind, config: &Config) -> Vec<Box<dyn Source>> {
         ItemKind::GpuPower => vec![Box::new(GpuPowerSource::default())],
         ItemKind::GpuTemp
         | ItemKind::GpuMemory
+        | ItemKind::GpuClock
         | ItemKind::CpuTemp
         | ItemKind::CpuPower
         | ItemKind::CpuClock
@@ -333,6 +334,7 @@ fn sources_of(kind: ItemKind) -> ItemKind {
     match kind {
         ItemKind::CpuClock => ItemKind::Cpu,
         ItemKind::GpuMemory => ItemKind::Gpu,
+        ItemKind::GpuClock => ItemKind::GpuPower,
         kind => kind,
     }
 }

@@ -28,6 +28,7 @@ const RELIST: Duration = Duration::from_secs(30);
 const RELOAD: Duration = Duration::from_secs(30);
 const NVML_SUCCESS: i32 = 0;
 const NVML_ERROR_NOT_SUPPORTED: i32 = 3;
+const NVML_CLOCK_GRAPHICS: u32 = 0;
 /// `DEVICE_POWER_STATE`: D3 and below are powered down.
 const POWER_DEVICE_D3: u32 = 4;
 
@@ -111,6 +112,7 @@ struct Nvml {
     module: HMODULE,
     shutdown: unsafe extern "C" fn() -> i32,
     power_usage: unsafe extern "C" fn(Device, *mut u32) -> i32,
+    clock_info: unsafe extern "C" fn(Device, u32, *mut u32) -> i32,
     /// Each card's handle, with its bus and device numbers.
     devices: Vec<(Device, u32, u32)>,
 }
@@ -139,6 +141,7 @@ impl Nvml {
         type ByIndex = unsafe extern "C" fn(u32, *mut Device) -> i32;
         type Pci = unsafe extern "C" fn(Device, *mut PciInfo) -> i32;
         type Power = unsafe extern "C" fn(Device, *mut u32) -> i32;
+        type Clock = unsafe extern "C" fn(Device, u32, *mut u32) -> i32;
         unsafe {
             let init: Init = std::mem::transmute(find(s!("nvmlInit_v2"))?);
             let shutdown: Init = std::mem::transmute(find(s!("nvmlShutdown"))?);
@@ -146,6 +149,7 @@ impl Nvml {
             let by_index: ByIndex = std::mem::transmute(find(s!("nvmlDeviceGetHandleByIndex_v2"))?);
             let pci: Pci = std::mem::transmute(find(s!("nvmlDeviceGetPciInfo_v3"))?);
             let power_usage: Power = std::mem::transmute(find(s!("nvmlDeviceGetPowerUsage"))?);
+            let clock_info: Clock = std::mem::transmute(find(s!("nvmlDeviceGetClockInfo"))?);
             if init() != NVML_SUCCESS {
                 return None;
             }
@@ -167,9 +171,21 @@ impl Nvml {
                 module,
                 shutdown,
                 power_usage,
+                clock_info,
                 devices,
             })
         }
+    }
+
+    /// The core clock in MHz, if the card reports it.
+    fn core_mhz(&self, bus: u32, device: u32) -> Option<f64> {
+        let &(handle, ..) = self
+            .devices
+            .iter()
+            .find(|&&(_, b, d)| (b, d) == (bus, device))?;
+        let mut mhz = 0;
+        let read = unsafe { (self.clock_info)(handle, NVML_CLOCK_GRAPHICS, &mut mhz) };
+        (read == NVML_SUCCESS).then(|| f64::from(mhz))
     }
 
     /// `None` when the library failed, rather than the card lacking a sensor.
@@ -251,8 +267,13 @@ impl Source for GpuPowerSource {
             self.nvml = None;
         }
         let mut readings = vec![CardPower::Asleep; self.cards.len() - awake.len()];
+        let mut clock = 0.0;
         if !awake.is_empty() {
             let nvml = self.nvml(now).ok_or_else(unavailable)?;
+            clock = awake
+                .iter()
+                .filter_map(|c| nvml.core_mhz(c.bus, c.device))
+                .fold(0.0, f64::max);
             let read: Option<Vec<CardPower>> =
                 awake.iter().map(|c| nvml.watts(c.bus, c.device)).collect();
             let Some(read) = read else {
@@ -263,6 +284,7 @@ impl Source for GpuPowerSource {
             };
             readings.extend(read);
         }
+        out.set(MetricKey::GpuClockMhz, clock);
         let watts = total_watts(&readings).ok_or_else(|| {
             SourceError::Unavailable(crate::tr!("This GPU does not report its power").into())
         })?;

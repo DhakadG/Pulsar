@@ -20,6 +20,7 @@ pub fn default_rgb(kind: ItemKind, part: CellPart) -> Rgb {
         (ItemKind::GpuTemp, _) => (0xFF, 0x8C, 0x42),
         (ItemKind::GpuMemory, _) => (0xE8, 0x7B, 0xDE),
         (ItemKind::GpuPower, _) => (0xFF, 0xB3, 0x47),
+        (ItemKind::GpuClock, _) => (0xC5, 0xA3, 0xFF),
         (ItemKind::CpuTemp, _) => (0xFF, 0x5A, 0x5F),
         (ItemKind::CpuPower, _) => (0xF5, 0xD0, 0x4A),
         (ItemKind::CpuClock, _) => (0x8E, 0xA8, 0xFF),
@@ -63,6 +64,7 @@ pub fn levels(unit: Unit, thresholds: &LoadThresholds) -> Option<[f64; 3]> {
         Unit::Percent => thresholds.percent,
         Unit::Celsius => thresholds.celsius,
         Unit::Millis => thresholds.millis,
+        Unit::Watts => thresholds.watts,
         _ => return None,
     };
     Some(levels.map(f64::from))
@@ -187,6 +189,7 @@ mod tests {
             percent: [10, 20, 30],
             celsius: [40, 50, 60],
             millis: [5, 5, 200],
+            ..LoadThresholds::default()
         };
         assert_eq!(load_level(Unit::Percent, 9.9, &t), Some(Load::Low));
         assert_eq!(load_level(Unit::Percent, 10.0, &t), Some(Load::Moderate));

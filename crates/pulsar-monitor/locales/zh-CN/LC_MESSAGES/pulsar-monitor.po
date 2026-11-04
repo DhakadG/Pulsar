@@ -518,6 +518,10 @@ msgid "Fan"
 msgstr "风扇"
 
 #: src/details/pages.rs src/names.rs src/popup/content.rs
+msgid "GPU clock"
+msgstr "GPU 频率"
+
+#: src/details/pages.rs src/names.rs src/popup/content.rs
 msgid "GPU power"
 msgstr "GPU 功耗"
 
@@ -885,7 +889,7 @@ msgstr "图表"
 msgid "Translucent background"
 msgstr "半透明背景"
 
-#: src/menu.rs
+#: src/menu.rs src/settings/main.rs
 msgid "None"
 msgstr "无"
 
@@ -1309,7 +1313,7 @@ msgstr "已发送"
 msgid "Since Pulsar started"
 msgstr "自 Pulsar 启动以来"
 
-#: src/popup/content.rs
+#: src/popup/content.rs ui/settings.slint
 msgid "Free space"
 msgstr "可用空间"
 
@@ -1718,6 +1722,14 @@ msgid "Color"
 msgstr "颜色"
 
 #: ui/settings.slint
+msgid "Second reading"
+msgstr "第二读数"
+
+#: ui/settings.slint
+msgid "Graph mode: another item's value on this tile's label line. Turn that item off to save a tile."
+msgstr "图表模式：在此磁贴的标签行显示另一项目的值。关闭该项目可省下一个磁贴。"
+
+#: ui/settings.slint
 msgid "Popup width"
 msgstr "弹出窗口宽度"
 
@@ -1776,6 +1788,22 @@ msgstr "默认：158, 176, 194"
 #: ui/settings.slint
 msgid "Default: 70, 80, 90"
 msgstr "默认：70, 80, 90"
+
+#: ui/settings.slint
+msgid "GPU temperature (°F)"
+msgstr "GPU 温度（°F）"
+
+#: ui/settings.slint
+msgid "GPU temperature (°C)"
+msgstr "GPU 温度（°C）"
+
+#: ui/settings.slint
+msgid "Power (W)"
+msgstr "功耗（W）"
+
+#: ui/settings.slint
+msgid "Default: 50, 100, 150"
+msgstr "默认：50, 100, 150"
 
 #: ui/settings.slint
 msgid "Ping (ms)"
@@ -1888,6 +1916,14 @@ msgstr "字号"
 #: ui/settings.slint
 msgid "Points. On the taskbar, the text of two-line graphs only grows as far as the taskbar can hold it."
 msgstr "单位为磅。在任务栏上，双行图表的文字只会增大到任务栏能容纳的大小。"
+
+#: ui/settings.slint
+msgid "Space between devices"
+msgstr "设备间距"
+
+#: ui/settings.slint
+msgid "Extra pixels between the tiles of different devices, such as CPU and GPU."
+msgstr "不同设备（如 CPU 和 GPU）的磁贴之间增加的像素。"
 
 #: ui/settings.slint
 msgid "Space between items"
@@ -2358,8 +2394,8 @@ msgid "Memory use"
 msgstr "内存占用"
 
 #: ui/settings.slint
-msgid "For the memory and GPU memory items. Their graphs and colors still follow how full the memory is."
-msgstr "用于内存和 GPU 显存项目。它们的图表和颜色仍按内存的占用比例显示。"
+msgid "For the memory item. Its graph and colors still follow how full the memory is."
+msgstr "用于内存项目。其图表和颜色仍按内存的占用比例显示。"
 
 #: ui/settings.slint
 msgid "Percent used"
@@ -2368,6 +2404,26 @@ msgstr "已用百分比"
 #: ui/settings.slint
 msgid "Amount used"
 msgstr "已用容量"
+
+#: ui/settings.slint
+msgid "Used and total"
+msgstr "已用和总量"
+
+#: ui/settings.slint
+msgid "GPU memory use"
+msgstr "GPU 显存占用"
+
+#: ui/settings.slint
+msgid "The same for the GPU memory item."
+msgstr "同样适用于 GPU 显存项目。"
+
+#: ui/settings.slint
+msgid "Compact values"
+msgstr "紧凑数值"
+
+#: ui/settings.slint
+msgid "17.9G instead of 17.9 GB, and 15W instead of 15 W, for narrower tiles."
+msgstr "显示 17.9G 而不是 17.9 GB，15W 而不是 15 W，让磁贴更窄。"
 
 #: ui/settings.slint
 msgid "Disks"
@@ -2596,14 +2652,6 @@ msgstr "CPU 温度（°C）"
 #: ui/settings.slint
 msgid "When it stays at or above this for half a minute. Needs the sensor service."
 msgstr "达到或超过此值并持续半分钟时。需要传感器服务。"
-
-#: ui/settings.slint
-msgid "GPU temperature (°F)"
-msgstr "GPU 温度（°F）"
-
-#: ui/settings.slint
-msgid "GPU temperature (°C)"
-msgstr "GPU 温度（°C）"
 
 #: ui/settings.slint
 msgid "When it stays at or above this for half a minute."

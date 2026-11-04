@@ -120,6 +120,8 @@ pub enum MemoryUnit {
     Percent,
     /// How much is in use.
     Bytes,
+    /// How much is in use, out of how much there is.
+    UsedTotal,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -128,9 +130,13 @@ pub struct Units {
     pub temperature: TemperatureUnit,
     /// Network rates only; disk rates stay in bytes.
     pub network: RateUnit,
-    /// What the memory and GPU memory items show as text; their graphs and
-    /// colors keep following how full the memory is.
+    /// What the memory item shows as text; its graph and colors keep
+    /// following how full the memory is.
     pub memory: MemoryUnit,
+    /// The same for the GPU memory item.
+    pub gpu_memory: MemoryUnit,
+    /// Values without the space before the unit, and `G` for `GB`.
+    pub compact: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -277,7 +283,10 @@ pub struct LoadColors {
 pub struct LoadThresholds {
     pub percent: [u32; 3],
     pub celsius: [u32; 3],
+    /// GPU temperatures, as cards throttle well below what a CPU allows.
+    pub gpu_celsius: [u32; 3],
     pub millis: [u32; 3],
+    pub watts: [u32; 3],
 }
 
 impl Default for LoadThresholds {
@@ -285,7 +294,9 @@ impl Default for LoadThresholds {
         Self {
             percent: [50, 75, 90],
             celsius: [70, 80, 90],
+            gpu_celsius: [70, 80, 90],
             millis: [50, 100, 200],
+            watts: [50, 100, 150],
         }
     }
 }
@@ -294,6 +305,19 @@ impl LoadThresholds {
     pub const MAX_PERCENT: u32 = 100;
     pub const MAX_CELSIUS: u32 = 150;
     pub const MAX_MILLIS: u32 = 5000;
+    pub const MAX_WATTS: u32 = 1000;
+
+    /// The limits that apply to `kind`.
+    pub fn for_item(self, kind: ItemKind) -> Self {
+        if kind == ItemKind::GpuTemp {
+            Self {
+                celsius: self.gpu_celsius,
+                ..self
+            }
+        } else {
+            self
+        }
+    }
 
     fn sanitized(self) -> Self {
         let ascending = |limits: [u32; 3], max: u32| {
@@ -304,7 +328,9 @@ impl LoadThresholds {
         Self {
             percent: ascending(self.percent, Self::MAX_PERCENT),
             celsius: ascending(self.celsius, Self::MAX_CELSIUS),
+            gpu_celsius: ascending(self.gpu_celsius, Self::MAX_CELSIUS),
             millis: ascending(self.millis, Self::MAX_MILLIS),
+            watts: ascending(self.watts, Self::MAX_WATTS),
         }
     }
 }
@@ -447,6 +473,8 @@ pub struct Display {
     pub font_size_pt: f32,
     /// Text mode gaps in DIPs. A vertical taskbar's item gap is 3/5 of this.
     pub text_item_gap: i32,
+    /// Graph mode: DIPs added between tiles of different devices.
+    pub group_gap: i32,
     pub text_label_gap: i32,
     pub text_row_gap: i32,
     pub show_on_all_taskbars: bool,
@@ -530,6 +558,8 @@ pub enum DriveValue {
     #[default]
     Activity,
     Used,
+    /// The space left, in bytes.
+    Free,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -629,6 +659,9 @@ pub struct ItemConfig {
     /// On the widget; `None` uses `WidgetConfig::detail`.
     #[serde(default)]
     pub widget_detail: Option<PopupDetail>,
+    /// Graph mode: another item's value on this tile's label line.
+    #[serde(default)]
+    pub second: Option<ItemKind>,
 }
 
 impl ItemConfig {
@@ -650,6 +683,7 @@ impl ItemConfig {
             short_label: None,
             widget_style: None,
             widget_detail: None,
+            second: None,
         }
     }
 }
@@ -757,6 +791,7 @@ impl Default for Display {
             fallback_margin_px: 160,
             font_size_pt: 9.0,
             text_item_gap: 10,
+            group_gap: 0,
             text_label_gap: 4,
             text_row_gap: 0,
             show_on_all_taskbars: false,
@@ -834,6 +869,7 @@ impl Config {
             9.0
         };
         d.text_item_gap = d.text_item_gap.clamp(0, 40);
+        d.group_gap = d.group_gap.clamp(0, 24);
         d.text_label_gap = d.text_label_gap.clamp(0, 16);
         d.text_row_gap = d.text_row_gap.clamp(0, 16);
         d.load_thresholds = d.load_thresholds.sanitized();
@@ -999,6 +1035,7 @@ impl Config {
             if item.color.as_deref().is_some_and(|c| !is_hex_color(c)) {
                 item.color = None;
             }
+            item.second = item.second.filter(|&second| second != item.kind);
             item.popup_width = item.popup_width.map(width);
             item.popup_graph_height = item.popup_graph_height.map(graph);
             item.tile_width = item
@@ -1070,6 +1107,7 @@ impl Config {
         for kind in self
             .widget_items()
             .into_iter()
+            .chain(self.second_readings().into_iter().map(|(_, second)| second))
             .chain(self.session_items.iter().copied())
             .chain(self.alerts.items())
         {
@@ -1080,8 +1118,21 @@ impl Config {
         all
     }
 
+    /// Each item on show with a second reading, and that reading's item.
+    pub fn second_readings(&self) -> Vec<(ItemKind, ItemKind)> {
+        self.items
+            .iter()
+            .filter(|i| i.enabled)
+            .filter_map(|i| Some((i.kind, i.second?)))
+            .collect()
+    }
+
     pub fn is_sampled(&self, kind: ItemKind) -> bool {
         self.is_enabled(kind)
+            || self
+                .second_readings()
+                .iter()
+                .any(|&(_, second)| second == kind)
             || self.widget_items().contains(&kind)
             || self.session_items.contains(&kind)
             || self.alerts.items().contains(&kind)
@@ -1556,6 +1607,7 @@ sample_interval_ms = 1
             percent: [90, 0, 500],
             celsius: [80, 70, 90],
             millis: [9000, 9000, 1],
+            ..LoadThresholds::default()
         };
         let t = c.sanitize().display.load_thresholds;
         assert_eq!(t.percent, [1, 90, 100]);
@@ -1721,6 +1773,7 @@ sample_interval_ms = 1
                 ItemKind::GpuTemp,
                 ItemKind::GpuMemory,
                 ItemKind::GpuPower,
+                ItemKind::GpuClock,
                 ItemKind::Disk,
                 ItemKind::DiskTemp,
                 ItemKind::Network,

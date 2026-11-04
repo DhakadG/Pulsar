@@ -3,10 +3,10 @@
 use std::borrow::Cow;
 
 use crate::config::NetworkConfig;
-use crate::format::format_value;
+use crate::format::{format_value, units};
 use crate::history::{History, HistoryStore};
 pub use crate::layout::part_metric as metric_for;
-use crate::layout::{CellPart, Rect, value_metric};
+use crate::layout::{CellPart, Rect, total_metric_in, value_metric};
 use crate::metric::{ItemKind, MetricKey, Snapshot, Unit};
 
 /// Projects rates below the configured minimums to zero for drawing. Each
@@ -69,9 +69,26 @@ pub fn floored_cell_value(
     let key = value_metric(kind, part);
     match snapshot.get(key) {
         Some(v) if snapshot.item_error(kind).is_none() => {
-            format_value(floor.value(key, v), key.unit())
+            let text = format_value(floor.value(key, v), key.unit());
+            total_metric_in(kind, part, units())
+                .and_then(|total| snapshot.get(total))
+                .map_or_else(
+                    || text.clone(),
+                    |total| of_total(&text, &format_value(total, Unit::Bytes)),
+                )
         }
         _ => format_value(f64::NAN, key.unit()),
+    }
+}
+
+/// `17.9/31.8 GB`, or both units when they differ.
+fn of_total(used: &str, total: &str) -> String {
+    let number = |text: &str| text.trim_end_matches(|c: char| !c.is_ascii_digit()).len();
+    let (a, b) = (number(used), number(total));
+    if used[a..] == total[b..] {
+        format!("{}/{total}", &used[..a])
+    } else {
+        format!("{used}/{total}")
     }
 }
 
@@ -550,6 +567,13 @@ mod tests {
             .iter()
             .map(|&load| CoreLoad { load, peak: load })
             .collect()
+    }
+
+    #[test]
+    fn used_and_total_share_a_unit_when_they_can() {
+        assert_eq!(of_total("17.9 GB", "31.8 GB"), "17.9/31.8 GB");
+        assert_eq!(of_total("17.9G", "31.8G"), "17.9/31.8G");
+        assert_eq!(of_total("512 MB", "31.8 GB"), "512 MB/31.8 GB");
     }
 
     #[test]

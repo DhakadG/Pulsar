@@ -141,6 +141,10 @@ msgstr "FPS"
 msgid "GPWR"
 msgstr "GPU W"
 
+#: src/metric.rs
+msgid "GCLK"
+msgstr "GPU 频率"
+
 #: src/sensors.rs
 msgid "The Pulsar sensor service is not installed"
 msgstr "未安装 Pulsar 传感器服务"

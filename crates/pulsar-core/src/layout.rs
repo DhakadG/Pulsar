@@ -52,6 +52,8 @@ pub enum CellPart {
     /// Per-drive activity or used space, by drive letter.
     DriveActive(u8),
     DriveUsed(u8),
+    /// Reads as the space left, with the graph of the space used.
+    DriveFree(u8),
     /// One GPU's load or temperature, by its slot in `GpuSlots`.
     Gpu(u8),
     /// One adapter's traffic in one direction, by its place in
@@ -68,6 +70,7 @@ impl CellPart {
         match self {
             CellPart::DriveActive(_)
             | CellPart::DriveUsed(_)
+            | CellPart::DriveFree(_)
             | CellPart::Gpu(_)
             | CellPart::AdapterPair(_) => CellPart::Main,
             CellPart::AdapterDown(_) => CellPart::Down,
@@ -159,6 +162,8 @@ pub struct TileSize {
     pub height: Option<u16>,
     /// Leaves room for a trend arrow.
     pub trend: bool,
+    /// DIPs left clear before the item's first tile.
+    pub gap_before: u16,
 }
 
 /// An enabled item and the cells it draws.
@@ -199,6 +204,7 @@ pub fn primary_metric(kind: ItemKind) -> MetricKey {
         ItemKind::GpuTemp => MetricKey::GpuTempC,
         ItemKind::GpuMemory => MetricKey::GpuMemoryPercent,
         ItemKind::GpuPower => MetricKey::GpuPowerW,
+        ItemKind::GpuClock => MetricKey::GpuClockMhz,
         ItemKind::CpuTemp => MetricKey::CpuTempC,
         ItemKind::CpuPower => MetricKey::CpuPowerW,
         ItemKind::CpuClock => MetricKey::CpuClockMhz,
@@ -213,7 +219,7 @@ pub fn part_metric(kind: ItemKind, part: CellPart) -> MetricKey {
     match part {
         CellPart::Up => MetricKey::NetUpBps,
         CellPart::DriveActive(d) => MetricKey::DriveActivePercent(d),
-        CellPart::DriveUsed(d) => MetricKey::DriveUsedPercent(d),
+        CellPart::DriveUsed(d) | CellPart::DriveFree(d) => MetricKey::DriveUsedPercent(d),
         CellPart::Gpu(i) if kind == ItemKind::GpuTemp => MetricKey::GpuAdapterTempC(i),
         CellPart::Gpu(i) if kind == ItemKind::GpuMemory => MetricKey::GpuAdapterMemoryPercent(i),
         CellPart::Gpu(i) => MetricKey::GpuAdapterUtil(i),
@@ -230,15 +236,42 @@ pub fn value_metric(kind: ItemKind, part: CellPart) -> MetricKey {
 }
 
 pub fn value_metric_in(kind: ItemKind, part: CellPart, units: Units) -> MetricKey {
-    let key = part_metric(kind, part);
-    if units.memory == MemoryUnit::Percent {
-        return key;
+    let bytes = |unit| unit != MemoryUnit::Percent;
+    match (part_metric(kind, part), part) {
+        (_, CellPart::DriveFree(d)) => MetricKey::VolumeFreeBytes(d),
+        (MetricKey::MemUsedPercent, _) if bytes(units.memory) => MetricKey::MemUsedBytes,
+        (MetricKey::GpuMemoryPercent, _) if bytes(units.gpu_memory) => {
+            MetricKey::GpuMemoryUsedBytes
+        }
+        (MetricKey::GpuAdapterMemoryPercent(i), _) if bytes(units.gpu_memory) => {
+            MetricKey::GpuAdapterMemoryUsedBytes(i)
+        }
+        (key, _) => key,
     }
-    match key {
-        MetricKey::MemUsedPercent => MetricKey::MemUsedBytes,
-        MetricKey::GpuMemoryPercent => MetricKey::GpuMemoryUsedBytes,
-        MetricKey::GpuAdapterMemoryPercent(i) => MetricKey::GpuAdapterMemoryUsedBytes(i),
-        key => key,
+}
+
+/// What a cell's text shows its bytes out of, when it shows both.
+pub fn total_metric_in(kind: ItemKind, part: CellPart, units: Units) -> Option<MetricKey> {
+    let both = |unit| unit == MemoryUnit::UsedTotal;
+    match part_metric(kind, part) {
+        MetricKey::MemUsedPercent if both(units.memory) => Some(MetricKey::MemTotalBytes),
+        MetricKey::GpuMemoryPercent if both(units.gpu_memory) => {
+            Some(MetricKey::GpuMemoryTotalBytes)
+        }
+        MetricKey::GpuAdapterMemoryPercent(i) if both(units.gpu_memory) => {
+            Some(MetricKey::GpuAdapterMemoryTotalBytes(i))
+        }
+        _ => None,
+    }
+}
+
+/// The longest text a cell can show, to reserve its width.
+pub fn widest_cell(kind: ItemKind, part: CellPart) -> &'static str {
+    let units = crate::format::units();
+    match total_metric_in(kind, part, units) {
+        Some(_) if units.compact => "99.9/99.9G",
+        Some(_) => "99.9/99.9 GB",
+        None => widest_value(value_metric_in(kind, part, units).unit()),
     }
 }
 
@@ -272,7 +305,9 @@ pub fn cell_label(
         CellPart::AdapterDown(i) => format!("{}↓", number(i)),
         CellPart::AdapterUp(i) => format!("{}↑", number(i)),
         CellPart::AdapterPair(i) => number(i).to_string(),
-        CellPart::DriveActive(d) | CellPart::DriveUsed(d) => format!("{}:", d as char),
+        CellPart::DriveActive(d) | CellPart::DriveUsed(d) | CellPart::DriveFree(d) => {
+            format!("{}:", d as char)
+        }
         CellPart::Gpu(i) => {
             let name = match labels {
                 LabelStyle::Full => names.full(kind),
@@ -302,7 +337,7 @@ pub fn cell_icon(kind: ItemKind, part: CellPart) -> &'static str {
             "\u{E9CA}"
         }
         (ItemKind::CpuPower | ItemKind::GpuPower, _) => "\u{E945}",
-        (ItemKind::CpuClock, _) => "\u{EC4A}",
+        (ItemKind::CpuClock | ItemKind::GpuClock, _) => "\u{EC4A}",
         (ItemKind::Disk, _) => "\u{EDA2}",
         (ItemKind::Network, _) => "\u{E968}",
         (ItemKind::Ping, _) => "\u{EC05}",
@@ -475,6 +510,24 @@ pub fn item_specs(config: &Config, gpus: &GpuSlots) -> Vec<ItemSpec> {
     specs
 }
 
+/// Which device an item reads, for the gap between devices.
+fn device(kind: ItemKind) -> u8 {
+    match kind {
+        ItemKind::Cpu | ItemKind::CpuTemp | ItemKind::CpuPower | ItemKind::CpuClock => 0,
+        ItemKind::Ram => 1,
+        ItemKind::Gpu
+        | ItemKind::GpuTemp
+        | ItemKind::GpuMemory
+        | ItemKind::GpuPower
+        | ItemKind::GpuClock => 2,
+        ItemKind::Disk | ItemKind::DiskTemp => 3,
+        ItemKind::Network | ItemKind::Ping => 4,
+        ItemKind::ChipsetTemp => 5,
+        ItemKind::Battery => 6,
+        ItemKind::Fps => 7,
+    }
+}
+
 /// `item_specs` with `gpus`, the GPUs with cells of their own, already known.
 fn specs_with(config: &Config, gpus: &[u8]) -> Vec<ItemSpec> {
     let kinds = config.enabled_items();
@@ -489,6 +542,7 @@ fn specs_with(config: &Config, gpus: &[u8]) -> Vec<ItemSpec> {
                 width: i.tile_width,
                 height: i.tile_height,
                 trend: i.trend,
+                gap_before: 0,
             })
     };
     let threads = std::thread::available_parallelism().map_or(8, |n| n.get());
@@ -525,6 +579,12 @@ fn specs_with(config: &Config, gpus: &[u8]) -> Vec<ItemSpec> {
             }
         }
     }
+    let gap = u16::try_from(config.display.group_gap).unwrap_or(0);
+    for at in 1..specs.len() {
+        if device(specs[at].kind) != device(specs[at - 1].kind) {
+            specs[at].tile.gap_before = gap;
+        }
+    }
     specs
 }
 
@@ -547,6 +607,7 @@ fn item_parts(kind: ItemKind, config: &Config, gpus: &[u8]) -> Vec<CellPart> {
             .map(|&d| match config.disk.value {
                 DriveValue::Activity => CellPart::DriveActive(d),
                 DriveValue::Used => CellPart::DriveUsed(d),
+                DriveValue::Free => CellPart::DriveFree(d),
             })
             .collect(),
         kind if is_gpu_item(kind) && !gpus.is_empty() => {
@@ -773,7 +834,7 @@ fn text_layout(
             .fold(0.0, f32::max);
         let value_w = column
             .iter()
-            .map(|&(k, p)| m.width(widest_value(value_metric(k, p).unit()), font_px))
+            .map(|&(k, p)| m.width(widest_cell(k, p), font_px))
             .fold(0.0, f32::max);
         let col_w = label_w + label_gap + value_w;
         for (row, &(kind, part)) in column.iter().enumerate() {
@@ -846,7 +907,7 @@ fn stacked_text(
         items
             .iter()
             .flat_map(|s| s.parts.iter().map(move |&p| (s.kind, p)))
-            .map(|(k, p)| m.width(widest_value(value_metric(k, p).unit()), px))
+            .map(|(k, p)| m.width(widest_cell(k, p), px))
             .fold(0.0, f32::max)
     };
     let (label_w, value_w) = (widest_label(font_px), widest_text(font_px));
@@ -934,7 +995,7 @@ fn stacked_tiles(
         .iter()
         .flat_map(|s| s.parts.iter().map(move |&p| (s, p)))
         .map(|(s, p)| {
-            let value = m.width(widest_value(value_metric(s.kind, p).unit()), small_px);
+            let value = m.width(widest_cell(s.kind, p), small_px);
             let text = if labels.vertical {
                 value
             } else {
@@ -995,7 +1056,7 @@ fn graph_text_width(
     font_px: f32,
     m: &dyn TextMeasure,
 ) -> f32 {
-    let widest = widest_value(value_metric(kind, part).unit());
+    let widest = widest_cell(kind, part);
     let labels = Labels {
         style: text.labels,
         icons: text.icons,
@@ -1013,7 +1074,12 @@ fn graph_text_width(
             label_w + icon_gap(font_px) + m.width(widest, font_px)
         }
         None if labels.vertical => m.width(widest, font_px),
-        None => label(part).max(m.width(widest, font_px)),
+        None => {
+            let second = labels.names.second(kind).map_or(0.0, |second| {
+                icon_gap(font_px) + m.width(widest_cell(second, CellPart::Main), font_px)
+            });
+            (label(part) + second).max(m.width(widest, font_px))
+        }
     }
 }
 
@@ -1066,7 +1132,7 @@ pub fn inline_slots(
             label_x: x,
             value_x,
         });
-        x = value_x + m.width(widest_value(value_metric(kind, part).unit()), font_px);
+        x = value_x + m.width(widest_cell(kind, part), font_px);
     }
     (slots, x)
 }
@@ -1113,6 +1179,7 @@ fn graph_layout(
     let mut cells = Vec::with_capacity(items.len());
     let mut x = padding;
     for spec in items {
+        x += f32::from(spec.tile.gap_before) * scale;
         let tile_h = tile_height(spec);
         let y = if tile_h < row_h {
             (padding + (row_h - tile_h) / 2.0).round()
@@ -1681,7 +1748,7 @@ mod tests {
                 tile: TileSize {
                     width,
                     height,
-                    trend: false,
+                    ..TileSize::default()
                 },
                 graphic: TileGraphic::default(),
             })
@@ -3596,9 +3663,72 @@ mod tests {
     }
 
     #[test]
+    fn a_device_gap_separates_only_tiles_of_different_devices() {
+        let mut c = Config::default();
+        for kind in [ItemKind::CpuTemp, ItemKind::GpuTemp] {
+            c.item_mut(kind).unwrap().enabled = true;
+        }
+        c.display.group_gap = 12;
+        let specs = item_specs(&c, &Default::default());
+        let gap = |kind| {
+            specs
+                .iter()
+                .find(|s| s.kind == kind)
+                .unwrap()
+                .tile
+                .gap_before
+        };
+        assert_eq!(gap(ItemKind::Cpu), 0, "the first tile has nothing to clear");
+        assert_eq!(gap(ItemKind::CpuTemp), 0);
+        assert_eq!(gap(ItemKind::Ram), 12);
+        assert_eq!(gap(ItemKind::GpuTemp), 0);
+        let tight = |gap| {
+            let mut c = c.clone();
+            c.display.group_gap = gap;
+            let i = input(DisplayMode::Graph, 48.0, 96);
+            compute_layout(&item_specs(&c, &Default::default()), i, &Fixed).width
+        };
+        assert!(tight(12) > tight(0));
+    }
+
+    #[test]
+    fn a_free_space_cell_reads_in_bytes_over_a_graph_of_the_space_used() {
+        let part = CellPart::DriveFree(b'C');
+        assert_eq!(
+            part_metric(ItemKind::Disk, part),
+            MetricKey::DriveUsedPercent(b'C')
+        );
+        assert_eq!(
+            value_metric_in(ItemKind::Disk, part, Units::default()),
+            MetricKey::VolumeFreeBytes(b'C')
+        );
+    }
+
+    #[test]
+    fn each_memory_item_has_its_own_unit_and_used_and_total_needs_a_total() {
+        let units = Units {
+            memory: MemoryUnit::UsedTotal,
+            ..Units::default()
+        };
+        assert_eq!(
+            total_metric_in(ItemKind::Ram, CellPart::Main, units),
+            Some(MetricKey::MemTotalBytes)
+        );
+        assert_eq!(
+            value_metric_in(ItemKind::GpuMemory, CellPart::Main, units),
+            MetricKey::GpuMemoryPercent
+        );
+        assert_eq!(
+            total_metric_in(ItemKind::GpuMemory, CellPart::Main, units),
+            None
+        );
+    }
+
+    #[test]
     fn memory_text_reads_in_bytes_while_its_graph_stays_a_percentage() {
         let bytes = Units {
             memory: MemoryUnit::Bytes,
+            gpu_memory: MemoryUnit::Bytes,
             ..Units::default()
         };
         for (kind, part, percent, used) in [

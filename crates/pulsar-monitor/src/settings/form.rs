@@ -14,6 +14,13 @@ use pulsar_core::theme::{Colors, Theme};
 
 use crate::names::{COLOR_MODES, DETAILS, styles_for, widget_styles_for};
 
+const MEMORY_UNITS: [MemoryUnit; 3] = [
+    MemoryUnit::Percent,
+    MemoryUnit::Bytes,
+    MemoryUnit::UsedTotal,
+];
+const DRIVE_VALUES: [DriveValue; 3] = [DriveValue::Activity, DriveValue::Used, DriveValue::Free];
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct ItemRow {
     pub kind: ItemKind,
@@ -43,6 +50,8 @@ pub struct ItemRow {
     /// 0 follows the widget; otherwise one more than an index into
     /// `names::WIDGET_STYLES`.
     pub widget_style: i32,
+    /// 0 is none; otherwise one more than an index into `ItemKind::ALL`.
+    pub second: i32,
     /// 0 follows the widget; otherwise one more than an index into
     /// `names::DETAILS`.
     pub widget_detail: i32,
@@ -83,6 +92,7 @@ pub struct Form {
     pub fallback_margin_px: i32,
     pub font_size_pt: i32,
     pub text_item_gap: i32,
+    pub group_gap: i32,
     pub text_label_gap: i32,
     pub text_row_gap: i32,
     pub show_on_all_taskbars: bool,
@@ -112,7 +122,7 @@ pub struct Form {
     pub ping_interval_ms: i32,
     /// Letters with their own disk cell; empty shows all disks combined.
     pub drives: Vec<String>,
-    pub drive_used: bool,
+    pub drive_value: i32,
     /// GPUs with their own cells; empty shows all of them combined.
     pub gpus: Vec<String>,
     /// Adapters to count; empty sums every hardware adapter.
@@ -129,7 +139,9 @@ pub struct Form {
     /// A language code, or empty to follow Windows.
     pub language: String,
     pub fahrenheit: bool,
-    pub memory_bytes: bool,
+    pub memory_unit: i32,
+    pub gpu_memory_unit: i32,
+    pub compact_values: bool,
     /// Alerts and their limits; temperatures in the unit the form was
     /// filled in, which `alert_fahrenheit` records.
     pub alert_cpu: bool,
@@ -146,6 +158,8 @@ pub struct Form {
     /// Color by load thresholds; temperatures as with the alerts.
     pub load_percent: [i32; 3],
     pub load_temperature: [i32; 3],
+    pub load_gpu_temperature: [i32; 3],
+    pub load_power: [i32; 3],
     pub load_ping: [i32; 3],
     /// Shortcuts as text; empty when not set.
     pub hotkey_show_hide: String,
@@ -333,6 +347,7 @@ pub fn to_form(c: &Config) -> Form {
         fallback_margin_px: d.fallback_margin_px,
         font_size_pt: d.font_size_pt.round() as i32,
         text_item_gap: d.text_item_gap,
+        group_gap: d.group_gap,
         text_label_gap: d.text_label_gap,
         text_row_gap: d.text_row_gap,
         show_on_all_taskbars: d.show_on_all_taskbars,
@@ -377,12 +392,13 @@ pub fn to_form(c: &Config) -> Form {
                     .widget_style
                     .map_or(0, |s| index_of(widget_styles_for(i.kind), &s) + 1),
                 widget_detail: i.widget_detail.map_or(0, |d| index_of(&DETAILS, &d) + 1),
+                second: i.second.map_or(0, |k| index_of(&ItemKind::ALL, &k) + 1),
             })
             .collect(),
         ping_host: c.ping.host.clone(),
         ping_interval_ms: c.ping.interval_ms as i32,
         drives: c.disk.drives.clone(),
-        drive_used: c.disk.value == DriveValue::Used,
+        drive_value: index_of(&DRIVE_VALUES, &c.disk.value),
         gpus: c.gpu.adapters.clone(),
         adapters: c.network.adapters.clone(),
         min_down,
@@ -393,7 +409,9 @@ pub fn to_form(c: &Config) -> Form {
         frame_monitor: c.frames.monitor.clone().unwrap_or_default(),
         language: c.general.language.clone().unwrap_or_default(),
         fahrenheit: c.units.temperature == TemperatureUnit::Fahrenheit,
-        memory_bytes: c.units.memory == MemoryUnit::Bytes,
+        memory_unit: index_of(&MEMORY_UNITS, &c.units.memory),
+        gpu_memory_unit: index_of(&MEMORY_UNITS, &c.units.gpu_memory),
+        compact_values: c.units.compact,
         alert_cpu: c.alerts.cpu.on,
         alert_cpu_limit: shown_temp(c.alerts.cpu.limit, c),
         alert_gpu: c.alerts.gpu.on,
@@ -411,6 +429,12 @@ pub fn to_form(c: &Config) -> Form {
         ],
         load_percent: c.display.load_thresholds.percent.map(|v| v as i32),
         load_temperature: c.display.load_thresholds.celsius.map(|v| shown_temp(v, c)),
+        load_gpu_temperature: c
+            .display
+            .load_thresholds
+            .gpu_celsius
+            .map(|v| shown_temp(v, c)),
+        load_power: c.display.load_thresholds.watts.map(|v| v as i32),
         load_ping: c.display.load_thresholds.millis.map(|v| v as i32),
         hotkey_show_hide: c.hotkeys.show_hide.clone().unwrap_or_default(),
         hotkey_widget: c.hotkeys.widget.clone().unwrap_or_default(),
@@ -555,6 +579,10 @@ pub fn to_config(f: &Form, base: &Config) -> Config {
     c.display.load_thresholds = LoadThresholds {
         percent: f.load_percent.map(|v| v.max(0) as u32),
         celsius: f.load_temperature.map(|v| celsius(v, f.alert_fahrenheit)),
+        gpu_celsius: f
+            .load_gpu_temperature
+            .map(|v| celsius(v, f.alert_fahrenheit)),
+        watts: f.load_power.map(|v| v.max(0) as u32),
         millis: f.load_ping.map(|v| v.max(0) as u32),
     };
     c.alerts.cpu.on = f.alert_cpu;
@@ -617,6 +645,7 @@ pub fn to_config(f: &Form, base: &Config) -> Config {
         d.font_size_pt = f.font_size_pt as f32;
     }
     d.text_item_gap = f.text_item_gap;
+    d.group_gap = f.group_gap;
     d.text_label_gap = f.text_label_gap;
     d.text_row_gap = f.text_row_gap;
     d.show_on_all_taskbars = f.show_on_all_taskbars;
@@ -662,6 +691,7 @@ pub fn to_config(f: &Form, base: &Config) -> Config {
                 short_label: sanitize_label(&r.short_label),
                 widget_style: at(widget_styles_for(r.kind), r.widget_style - 1),
                 widget_detail: at(&DETAILS, r.widget_detail - 1),
+                second: at(&ItemKind::ALL, r.second - 1),
                 ..ItemConfig::new(r.kind, r.enabled)
             }
         })
@@ -669,11 +699,7 @@ pub fn to_config(f: &Form, base: &Config) -> Config {
     c.ping.host = f.ping_host.trim().to_string();
     c.ping.interval_ms = f.ping_interval_ms.max(0) as u32;
     c.disk.drives = f.drives.clone();
-    c.disk.value = if f.drive_used {
-        DriveValue::Used
-    } else {
-        DriveValue::Activity
-    };
+    c.disk.value = at(&DRIVE_VALUES, f.drive_value).unwrap_or_default();
     c.gpu.adapters = f.gpus.clone();
     c.network.adapters = f.adapters.clone();
     c.network.min_down_bps = rate_or_base(
@@ -706,11 +732,9 @@ pub fn to_config(f: &Form, base: &Config) -> Config {
     } else {
         RateUnit::Bytes
     };
-    c.units.memory = if f.memory_bytes {
-        MemoryUnit::Bytes
-    } else {
-        MemoryUnit::Percent
-    };
+    c.units.memory = at(&MEMORY_UNITS, f.memory_unit).unwrap_or_default();
+    c.units.gpu_memory = at(&MEMORY_UNITS, f.gpu_memory_unit).unwrap_or_default();
+    c.units.compact = f.compact_values;
     c.popup.detail = at(&DETAILS, f.popup_detail).unwrap_or_default();
     c.popup.graph = f.popup_graph;
     c.popup.background = if f.popup_translucent {

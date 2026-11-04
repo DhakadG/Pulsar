@@ -269,7 +269,7 @@ impl Palette {
         let unit = metric_for(kind, part).unit();
         value
             .filter(|_| self.by_load.contains(&kind))
-            .and_then(|v| colors::load_level(unit, v, &self.load_thresholds))
+            .and_then(|v| colors::load_level(unit, v, &self.load_thresholds.for_item(kind)))
     }
 
     pub fn light(&self) -> bool {
