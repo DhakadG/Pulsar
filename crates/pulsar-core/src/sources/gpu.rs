@@ -84,9 +84,10 @@ impl GpuSource {
             self.listed_at = Some(Instant::now());
         }
         let memory_use = memory_use(&self.memory, &dedicated, &shared);
-        if let Some((percent, used)) = fullest(&memory_use) {
+        if let Some((percent, used, total)) = fullest(&memory_use) {
             out.set(MetricKey::GpuMemoryPercent, percent);
             out.set(MetricKey::GpuMemoryUsedBytes, used);
+            out.set(MetricKey::GpuMemoryTotalBytes, total);
         }
         let total: u64 = self
             .memory
@@ -99,14 +100,17 @@ impl GpuSource {
         }
         let readings = &mut out.gpu_readings;
         readings.seen.extend(seen);
-        readings.memory_percent = memory_use.iter().map(|(&l, &(p, _))| (l, p)).collect();
-        readings.memory_used = memory_use.into_iter().map(|(l, (_, u))| (l, u)).collect();
+        readings.memory_percent = memory_use.iter().map(|(&l, u)| (l, u.0)).collect();
+        readings.memory_used = memory_use.iter().map(|(&l, u)| (l, u.1)).collect();
+        readings.memory_total = memory_use.iter().map(|(&l, u)| (l, u.2)).collect();
         readings.load = Some(usage.per_adapter);
         readings.dedicated = dedicated;
         readings.shared = shared;
         Ok(())
     }
 }
+
+type MemoryUse = (f64, f64, f64);
 
 fn should_list_memory(
     seen: &BTreeSet<u64>,
@@ -120,12 +124,13 @@ fn should_list_memory(
     seen != listed || (age >= MEMORY_RETRY && seen.iter().any(|luid| !memory.contains_key(luid)))
 }
 
-/// How full each adapter with a reading is, and the bytes in use that counted.
+/// How full each adapter with a reading is, then the bytes that counted: in
+/// use, and in all.
 fn memory_use(
     memory: &HashMap<u64, AdapterMemory>,
     dedicated: &HashMap<u64, f64>,
     shared: &HashMap<u64, f64>,
-) -> HashMap<u64, (f64, f64)> {
+) -> HashMap<u64, MemoryUse> {
     memory
         .iter()
         .filter(|(luid, _)| dedicated.contains_key(luid) || shared.contains_key(luid))
@@ -133,14 +138,15 @@ fn memory_use(
             let used = |values: &HashMap<u64, f64>| values.get(&luid).copied().unwrap_or(0.0);
             let (dedicated, shared) = (used(dedicated), used(shared));
             let percent = memory.percent_used(dedicated, shared)?;
-            Some((luid, (percent, memory.counted(dedicated, shared).0)))
+            let (used, total) = memory.counted(dedicated, shared);
+            Some((luid, (percent, used, total as f64)))
         })
         .collect()
 }
 
 /// The fullest adapter's reading: the same adapter each time when several
 /// tie, so the amount shown does not jump between them.
-fn fullest(memory_use: &HashMap<u64, (f64, f64)>) -> Option<(f64, f64)> {
+fn fullest(memory_use: &HashMap<u64, MemoryUse>) -> Option<MemoryUse> {
     memory_use
         .iter()
         .max_by(|a, b| a.1.0.total_cmp(&b.1.0).then(a.0.cmp(b.0)))
@@ -266,14 +272,19 @@ pub(crate) mod tests {
         let memory = HashMap::from([(1, card), (2, card)]);
         let dedicated = HashMap::from([(1, (2u64 << 30) as f64), (3, 1.0)]);
         let usage = memory_use(&memory, &dedicated, &HashMap::new());
-        assert_eq!(usage, HashMap::from([(1, (25.0, (2u64 << 30) as f64))]));
+        let (used, total) = ((2u64 << 30) as f64, (8u64 << 30) as f64);
+        assert_eq!(usage, HashMap::from([(1, (25.0, used, total))]));
     }
 
     #[test]
     fn equally_full_adapters_always_give_the_same_reading() {
         for _ in 0..64 {
-            let usage = HashMap::from([(1, (50.0, 2.0)), (2, (50.0, 8.0)), (3, (10.0, 9.0))]);
-            assert_eq!(fullest(&usage), Some((50.0, 8.0)));
+            let usage = HashMap::from([
+                (1, (50.0, 2.0, 4.0)),
+                (2, (50.0, 8.0, 16.0)),
+                (3, (10.0, 9.0, 90.0)),
+            ]);
+            assert_eq!(fullest(&usage), Some((50.0, 8.0, 16.0)));
         }
         assert_eq!(fullest(&HashMap::new()), None);
     }
@@ -289,7 +300,8 @@ pub(crate) mod tests {
         let dedicated = HashMap::from([(1, (1u64 << 29) as f64)]);
         let shared = HashMap::from([(1, (7u64 << 29) as f64)]);
         let usage = memory_use(&memory, &dedicated, &shared);
-        assert_eq!(usage, HashMap::from([(1, (25.0, (4u64 << 30) as f64))]));
+        let (used, total) = ((4u64 << 30) as f64, (16u64 << 30) as f64);
+        assert_eq!(usage, HashMap::from([(1, (25.0, used, total))]));
     }
 
     #[test]

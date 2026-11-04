@@ -910,8 +910,12 @@ pub fn build_with(
                 processes(snapshot, ProcessSort::Gpu, count),
             ],
         ),
-        ItemKind::GpuPower => (
-            tr!("GPU power"),
+        ItemKind::GpuPower | ItemKind::GpuClock => (
+            if kind == ItemKind::GpuPower {
+                tr!("GPU power")
+            } else {
+                tr!("GPU clock")
+            },
             cell_value(kind, CellPart::Main, snapshot),
             vec![CellPart::Main],
             vec![Block::Rows {

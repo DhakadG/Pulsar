@@ -19,6 +19,8 @@ pub struct ItemNames {
     up: Option<String>,
     /// The direction whose arrow the connection dot leads, when it is on.
     connection_dot: Option<CellPart>,
+    /// Items whose label line also shows another item's value.
+    seconds: Vec<(ItemKind, ItemKind)>,
 }
 
 impl ItemNames {
@@ -48,6 +50,7 @@ impl ItemNames {
                     NetworkShow::Both if config.display.upload_on_top => CellPart::Up,
                     NetworkShow::Both | NetworkShow::Download => CellPart::Down,
                 }),
+            seconds: config.second_readings(),
         }
     }
 
@@ -74,6 +77,14 @@ impl ItemNames {
 
     pub fn renames_directions(&self) -> bool {
         self.down.is_some() || self.up.is_some()
+    }
+
+    /// The item whose value shares `kind`'s label line.
+    pub fn second(&self, kind: ItemKind) -> Option<ItemKind> {
+        self.seconds
+            .iter()
+            .find(|(first, _)| *first == kind)
+            .map(|&(_, second)| second)
     }
 
     /// Whether `part` leaves room before its label for the connection dot,

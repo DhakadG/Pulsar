@@ -60,6 +60,7 @@ fn page_for(item: Option<ItemKind>) -> Page {
             | ItemKind::GpuTemp
             | ItemKind::GpuMemory
             | ItemKind::GpuPower
+            | ItemKind::GpuClock
             | ItemKind::Fps,
         ) => Page::Gpu,
         Some(ItemKind::Disk | ItemKind::DiskTemp) => Page::Storage,

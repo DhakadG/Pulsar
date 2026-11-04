@@ -18,7 +18,9 @@ fn default_label(kind: ItemKind, part: CellPart, labels: LabelStyle, icons: bool
         CellPart::AdapterDown(i) => format!("{}↓", number(i)),
         CellPart::AdapterUp(i) => format!("{}↑", number(i)),
         CellPart::AdapterPair(i) => number(i).to_string(),
-        CellPart::DriveActive(d) | CellPart::DriveUsed(d) => format!("{}:", d as char),
+        CellPart::DriveActive(d) | CellPart::DriveUsed(d) | CellPart::DriveFree(d) => {
+            format!("{}:", d as char)
+        }
         CellPart::Gpu(i) => format!("{name}{}", number(i)),
         CellPart::Main => name.to_string(),
     }

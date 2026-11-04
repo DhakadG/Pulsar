@@ -75,6 +75,12 @@ These checks cover what unit tests cannot: the real taskbar, the installer, and 
 | Hover CPU and CPU temperature with the sensor service running | CPU lists temperature, power, hottest core and thermal throttling; CPU temperature adds a bar per physical core (Intel) |
 | Hover GPU with the sensor service running, on an NVIDIA RTX card | *Hot spot* (RTX 50) and *Memory temperature* (cards with memory sensors) appear and roughly match HWiNFO; other cards show neither row |
 | *GPU power* on an NVIDIA GPU, idle and then under a game; on a laptop, unplug anything using the NVIDIA GPU and wait | Watts close to `nvidia-smi --query-gpu=power.draw --format=csv` and HWiNFO's *GPU Power*; on the laptop it drops to 0 W, and Device Manager shows the GPU in D3 while Pulsar keeps running |
+| *GPU clock* on an NVIDIA GPU, idle and then under a game | It follows `nvidia-smi --query-gpu=clocks.gr --format=csv`; 0 while a laptop GPU sleeps |
+| Items → an item → *Second reading*, with that other item off, in graph mode with *Area graph* and *Core bars* | Its value sits at the right of the label line in its load color, the tile widens for it, and alerts on the other item still fire |
+| Sensors → Units: *Used and total* for each memory item, and *Compact values* | `19.9/31.8 GB`, then `19.9/31.8G`; tiles resize at once; the two items change apart |
+| Layout → *Space between devices*, in graph mode | A gap opens between CPU, memory, GPU, disk and network tiles only |
+| Items → *GPU temperature* and *Power (W)* thresholds, with those items colored by load | GPU temperature follows its own limits, CPU temperature keeps its own; power items change color at their limits |
+| Devices → *Each drive*, *Drive value* set to *Free space* | Each drive shows what's left, matching Explorer; a level meter still fills with the space used |
 | *GPU power* on a machine without an NVIDIA GPU | The cell shows "—" and the popup says it needs an NVIDIA GPU |
 | CPU temperature on, with the sensor service and PawnIO | A plausible temperature that rises under load; *CPU power* shows watts that rise with it; stopping the *Pulsar Sensors* service turns it to "—" within a few seconds |
 

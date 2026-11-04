@@ -138,6 +138,7 @@ fn the_rows_of_the_item_template_belong_to_every_item() {
             "Tile width",
             "Tile height",
             "Color",
+            "Second reading",
             "Popup detail",
             "Popup width",
             "Popup graph height"

@@ -140,6 +140,10 @@ msgstr "FPS"
 msgid "GPWR"
 msgstr "GPU W"
 
+#: src/metric.rs
+msgid "GCLK"
+msgstr "GPU 클럭"
+
 #: src/sensors.rs
 msgid "The Pulsar sensor service is not installed"
 msgstr "Pulsar 센서 서비스가 설치되지 않음"

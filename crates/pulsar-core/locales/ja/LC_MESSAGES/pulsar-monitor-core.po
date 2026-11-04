@@ -140,6 +140,10 @@ msgstr "FPS"
 msgid "GPWR"
 msgstr "GPWR"
 
+#: src/metric.rs
+msgid "GCLK"
+msgstr ""
+
 #: src/sensors.rs
 msgid "The Pulsar sensor service is not installed"
 msgstr "Pulsar センサーサービスがインストールされていません"

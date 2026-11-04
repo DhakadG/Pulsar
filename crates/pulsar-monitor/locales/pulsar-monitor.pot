@@ -515,6 +515,10 @@ msgid "Fan"
 msgstr ""
 
 #: src/details/pages.rs src/names.rs src/popup/content.rs
+msgid "GPU clock"
+msgstr ""
+
+#: src/details/pages.rs src/names.rs src/popup/content.rs
 msgid "GPU power"
 msgstr ""
 
@@ -902,7 +906,7 @@ msgstr ""
 msgid "Background"
 msgstr ""
 
-#: src/menu.rs ui/settings.slint
+#: src/menu.rs src/settings/main.rs ui/settings.slint
 msgid "None"
 msgstr ""
 
@@ -1330,7 +1334,7 @@ msgstr ""
 msgid "Since Pulsar started"
 msgstr ""
 
-#: src/popup/content.rs
+#: src/popup/content.rs ui/settings.slint
 msgid "Free space"
 msgstr ""
 
@@ -1771,6 +1775,14 @@ msgid "Color"
 msgstr ""
 
 #: ui/settings.slint
+msgid "Second reading"
+msgstr ""
+
+#: ui/settings.slint
+msgid "Graph mode: another item's value on this tile's label line. Turn that item off to save a tile."
+msgstr ""
+
+#: ui/settings.slint
 msgid "Popup width"
 msgstr ""
 
@@ -1828,6 +1840,22 @@ msgstr ""
 
 #: ui/settings.slint
 msgid "Default: 70, 80, 90"
+msgstr ""
+
+#: ui/settings.slint
+msgid "GPU temperature (°F)"
+msgstr ""
+
+#: ui/settings.slint
+msgid "GPU temperature (°C)"
+msgstr ""
+
+#: ui/settings.slint
+msgid "Power (W)"
+msgstr ""
+
+#: ui/settings.slint
+msgid "Default: 50, 100, 150"
 msgstr ""
 
 #: ui/settings.slint
@@ -1992,6 +2020,14 @@ msgstr ""
 
 #: ui/settings.slint
 msgid "Pixels between columns, or between items on a vertical taskbar. A wider overlay can cover taskbar buttons."
+msgstr ""
+
+#: ui/settings.slint
+msgid "Space between devices"
+msgstr ""
+
+#: ui/settings.slint
+msgid "Extra pixels between the tiles of different devices, such as CPU and GPU."
 msgstr ""
 
 #: ui/settings.slint
@@ -2699,7 +2735,7 @@ msgid "Memory use"
 msgstr ""
 
 #: ui/settings.slint
-msgid "For the memory and GPU memory items. Their graphs and colors still follow how full the memory is."
+msgid "For the memory item. Its graph and colors still follow how full the memory is."
 msgstr ""
 
 #: ui/settings.slint
@@ -2708,6 +2744,26 @@ msgstr ""
 
 #: ui/settings.slint
 msgid "Amount used"
+msgstr ""
+
+#: ui/settings.slint
+msgid "Used and total"
+msgstr ""
+
+#: ui/settings.slint
+msgid "GPU memory use"
+msgstr ""
+
+#: ui/settings.slint
+msgid "The same for the GPU memory item."
+msgstr ""
+
+#: ui/settings.slint
+msgid "Compact values"
+msgstr ""
+
+#: ui/settings.slint
+msgid "17.9G instead of 17.9 GB, and 15W instead of 15 W, for narrower tiles."
 msgstr ""
 
 #: ui/settings.slint
@@ -2972,14 +3028,6 @@ msgstr ""
 
 #: ui/settings.slint
 msgid "When it stays at or above this for half a minute. Needs the sensor service."
-msgstr ""
-
-#: ui/settings.slint
-msgid "GPU temperature (°F)"
-msgstr ""
-
-#: ui/settings.slint
-msgid "GPU temperature (°C)"
 msgstr ""
 
 #: ui/settings.slint

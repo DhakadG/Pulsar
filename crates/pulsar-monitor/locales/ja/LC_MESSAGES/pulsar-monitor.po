@@ -517,6 +517,10 @@ msgid "Fan"
 msgstr "ファン"
 
 #: src/details/pages.rs src/names.rs src/popup/content.rs
+msgid "GPU clock"
+msgstr ""
+
+#: src/details/pages.rs src/names.rs src/popup/content.rs
 msgid "GPU power"
 msgstr "GPU 電力"
 
@@ -904,7 +908,7 @@ msgstr "グラフ"
 msgid "Background"
 msgstr "背景"
 
-#: src/menu.rs ui/settings.slint
+#: src/menu.rs src/settings/main.rs ui/settings.slint
 msgid "None"
 msgstr "なし"
 
@@ -1332,7 +1336,7 @@ msgstr "送信"
 msgid "Since Pulsar started"
 msgstr "Pulsar の起動以降"
 
-#: src/popup/content.rs
+#: src/popup/content.rs ui/settings.slint
 msgid "Free space"
 msgstr "空き容量"
 
@@ -1773,6 +1777,14 @@ msgid "Color"
 msgstr "色"
 
 #: ui/settings.slint
+msgid "Second reading"
+msgstr ""
+
+#: ui/settings.slint
+msgid "Graph mode: another item's value on this tile's label line. Turn that item off to save a tile."
+msgstr ""
+
+#: ui/settings.slint
 msgid "Popup width"
 msgstr "ポップアップの幅"
 
@@ -1831,6 +1843,22 @@ msgstr "既定: 158, 176, 194"
 #: ui/settings.slint
 msgid "Default: 70, 80, 90"
 msgstr "既定: 70, 80, 90"
+
+#: ui/settings.slint
+msgid "GPU temperature (°F)"
+msgstr "GPU 温度（°F）"
+
+#: ui/settings.slint
+msgid "GPU temperature (°C)"
+msgstr "GPU 温度（°C）"
+
+#: ui/settings.slint
+msgid "Power (W)"
+msgstr ""
+
+#: ui/settings.slint
+msgid "Default: 50, 100, 150"
+msgstr ""
 
 #: ui/settings.slint
 msgid "Ping (ms)"
@@ -1995,6 +2023,14 @@ msgstr "項目間の余白"
 #: ui/settings.slint
 msgid "Pixels between columns, or between items on a vertical taskbar. A wider overlay can cover taskbar buttons."
 msgstr "列間、または縦向きタスクバーの項目間のピクセル数。幅を広げるとタスクバーのボタンに重なることがあります。"
+
+#: ui/settings.slint
+msgid "Space between devices"
+msgstr ""
+
+#: ui/settings.slint
+msgid "Extra pixels between the tiles of different devices, such as CPU and GPU."
+msgstr ""
 
 #: ui/settings.slint
 msgid "Space after labels"
@@ -2701,8 +2737,8 @@ msgid "Memory use"
 msgstr "メモリ使用量"
 
 #: ui/settings.slint
-msgid "For the memory and GPU memory items. Their graphs and colors still follow how full the memory is."
-msgstr "メモリと GPU メモリの項目に適用されます。グラフと色は引き続きメモリの使用率に従います。"
+msgid "For the memory item. Its graph and colors still follow how full the memory is."
+msgstr ""
 
 #: ui/settings.slint
 msgid "Percent used"
@@ -2711,6 +2747,26 @@ msgstr "使用率"
 #: ui/settings.slint
 msgid "Amount used"
 msgstr "使用量"
+
+#: ui/settings.slint
+msgid "Used and total"
+msgstr ""
+
+#: ui/settings.slint
+msgid "GPU memory use"
+msgstr ""
+
+#: ui/settings.slint
+msgid "The same for the GPU memory item."
+msgstr ""
+
+#: ui/settings.slint
+msgid "Compact values"
+msgstr ""
+
+#: ui/settings.slint
+msgid "17.9G instead of 17.9 GB, and 15W instead of 15 W, for narrower tiles."
+msgstr ""
 
 #: ui/settings.slint
 msgid "Sampling"
@@ -2975,14 +3031,6 @@ msgstr "CPU 温度（°C）"
 #: ui/settings.slint
 msgid "When it stays at or above this for half a minute. Needs the sensor service."
 msgstr "この温度以上が30秒間続くと通知します。センサーサービスが必要です。"
-
-#: ui/settings.slint
-msgid "GPU temperature (°F)"
-msgstr "GPU 温度（°F）"
-
-#: ui/settings.slint
-msgid "GPU temperature (°C)"
-msgstr "GPU 温度（°C）"
 
 #: ui/settings.slint
 msgid "When it stays at or above this for half a minute."

@@ -822,6 +822,15 @@ impl Renderer {
                 self.text_at(text, &small, &value, x, y, color(cell.part))?;
             } else {
                 self.draw_label(text, frame, small_px, cell.kind, cell.part, x, top)?;
+                if let Some(second) = frame.text.names.second(cell.kind) {
+                    let right = regions
+                        .cores
+                        .map_or(cell.rect.right() - pad, |cores| cores.x - pad / 2.0);
+                    let value = frame.value_text(second, CellPart::Main);
+                    let value_x = right - text.width(&value, small_px);
+                    let color = frame.value_color(second, CellPart::Main, false);
+                    self.text_at(text, &small, &value, value_x, top, color)?;
+                }
                 let value = frame.value_text(cell.kind, cell.part);
                 let x = value_left(text, cell.kind, cell.part, &value, x, small_px);
                 let halo = (graphic == TileGraphic::Behind).then(|| halo_color(frame));
@@ -2792,6 +2801,36 @@ pub(crate) mod tests {
             "only the hit-test fill above the graph"
         );
         assert_eq!(ink(GraphStyle::Meter), 1);
+    }
+
+    #[test]
+    fn a_second_reading_widens_its_tile_and_draws_on_the_label_line() {
+        let tile = |second| {
+            let mut config = Config::default();
+            config.display.tile_opacity = Some(0);
+            let ram = config.item_mut(ItemKind::Ram).unwrap();
+            ram.graph = false;
+            ram.second = second;
+            let (surface, layout) = render_with(DisplayMode::Graph, &[], &config);
+            let cell = layout
+                .cells
+                .iter()
+                .find(|c| c.kind == ItemKind::Ram)
+                .unwrap();
+            let right = cell.rect.right() - 6.0;
+            let line = (cell.rect.y as i32 + 3..cell.rect.y as i32 + 14)
+                .map(|y| alpha_at(&surface, right, y as f32))
+                .max();
+            (cell.rect.w, line)
+        };
+        let (plain_w, plain_ink) = tile(None);
+        let (wide_w, wide_ink) = tile(Some(ItemKind::Cpu));
+        assert!(wide_w > plain_w);
+        assert_eq!(plain_ink, Some(1), "only the hit-test fill");
+        assert!(
+            wide_ink > Some(0x40),
+            "the value reaches the tile's right edge"
+        );
     }
 
     #[test]

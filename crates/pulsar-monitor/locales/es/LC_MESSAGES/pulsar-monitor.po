@@ -517,6 +517,10 @@ msgid "Fan"
 msgstr "Ventilador"
 
 #: src/details/pages.rs src/names.rs src/popup/content.rs
+msgid "GPU clock"
+msgstr "Frecuencia de la GPU"
+
+#: src/details/pages.rs src/names.rs src/popup/content.rs
 msgid "GPU power"
 msgstr "Consumo de la GPU"
 
@@ -904,7 +908,7 @@ msgstr "Gráfica"
 msgid "Background"
 msgstr "Fondo"
 
-#: src/menu.rs ui/settings.slint
+#: src/menu.rs src/settings/main.rs ui/settings.slint
 msgid "None"
 msgstr "Ninguno"
 
@@ -1332,7 +1336,7 @@ msgstr "Enviado"
 msgid "Since Pulsar started"
 msgstr "Desde que se inició Pulsar"
 
-#: src/popup/content.rs
+#: src/popup/content.rs ui/settings.slint
 msgid "Free space"
 msgstr "Espacio libre"
 
@@ -1773,6 +1777,14 @@ msgid "Color"
 msgstr "Color"
 
 #: ui/settings.slint
+msgid "Second reading"
+msgstr "Segunda lectura"
+
+#: ui/settings.slint
+msgid "Graph mode: another item's value on this tile's label line. Turn that item off to save a tile."
+msgstr "Modo gráfico: el valor de otro elemento en la línea de la etiqueta de este mosaico. Desactiva ese elemento para ahorrar un mosaico."
+
+#: ui/settings.slint
 msgid "Popup width"
 msgstr "Ancho de la ventana emergente"
 
@@ -1831,6 +1843,22 @@ msgstr "Predeterminado: 158, 176, 194"
 #: ui/settings.slint
 msgid "Default: 70, 80, 90"
 msgstr "Predeterminado: 70, 80, 90"
+
+#: ui/settings.slint
+msgid "GPU temperature (°F)"
+msgstr "Temperatura de la GPU (°F)"
+
+#: ui/settings.slint
+msgid "GPU temperature (°C)"
+msgstr "Temperatura de la GPU (°C)"
+
+#: ui/settings.slint
+msgid "Power (W)"
+msgstr "Potencia (W)"
+
+#: ui/settings.slint
+msgid "Default: 50, 100, 150"
+msgstr "Predeterminado: 50, 100, 150"
 
 #: ui/settings.slint
 msgid "Ping (ms)"
@@ -1995,6 +2023,14 @@ msgstr "Espacio entre elementos"
 #: ui/settings.slint
 msgid "Pixels between columns, or between items on a vertical taskbar. A wider overlay can cover taskbar buttons."
 msgstr "Píxeles entre columnas, o entre elementos en una barra de tareas vertical. Una superposición más ancha puede tapar botones de la barra de tareas."
+
+#: ui/settings.slint
+msgid "Space between devices"
+msgstr "Espacio entre dispositivos"
+
+#: ui/settings.slint
+msgid "Extra pixels between the tiles of different devices, such as CPU and GPU."
+msgstr "Píxeles adicionales entre los mosaicos de dispositivos distintos, como la CPU y la GPU."
 
 #: ui/settings.slint
 msgid "Space after labels"
@@ -2701,8 +2737,8 @@ msgid "Memory use"
 msgstr "Uso de memoria"
 
 #: ui/settings.slint
-msgid "For the memory and GPU memory items. Their graphs and colors still follow how full the memory is."
-msgstr "Para los elementos de memoria y memoria de la GPU. Sus gráficas y colores siguen mostrando lo llena que está la memoria."
+msgid "For the memory item. Its graph and colors still follow how full the memory is."
+msgstr "Para el elemento de memoria. Su gráfica y sus colores siguen mostrando lo llena que está la memoria."
 
 #: ui/settings.slint
 msgid "Percent used"
@@ -2711,6 +2747,26 @@ msgstr "Porcentaje en uso"
 #: ui/settings.slint
 msgid "Amount used"
 msgstr "Cantidad en uso"
+
+#: ui/settings.slint
+msgid "Used and total"
+msgstr "En uso y total"
+
+#: ui/settings.slint
+msgid "GPU memory use"
+msgstr "Uso de memoria de la GPU"
+
+#: ui/settings.slint
+msgid "The same for the GPU memory item."
+msgstr "Lo mismo para el elemento de memoria de la GPU."
+
+#: ui/settings.slint
+msgid "Compact values"
+msgstr "Valores compactos"
+
+#: ui/settings.slint
+msgid "17.9G instead of 17.9 GB, and 15W instead of 15 W, for narrower tiles."
+msgstr "17.9G en lugar de 17.9 GB y 15W en lugar de 15 W, para mosaicos más estrechos."
 
 #: ui/settings.slint
 msgid "Sampling"
@@ -2975,14 +3031,6 @@ msgstr "Temperatura de la CPU (°C)"
 #: ui/settings.slint
 msgid "When it stays at or above this for half a minute. Needs the sensor service."
 msgstr "Cuando se mantiene en este valor o por encima durante medio minuto. Requiere el servicio de sensores."
-
-#: ui/settings.slint
-msgid "GPU temperature (°F)"
-msgstr "Temperatura de la GPU (°F)"
-
-#: ui/settings.slint
-msgid "GPU temperature (°C)"
-msgstr "Temperatura de la GPU (°C)"
 
 #: ui/settings.slint
 msgid "When it stays at or above this for half a minute."

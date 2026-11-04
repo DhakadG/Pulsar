@@ -32,6 +32,7 @@ const RELOAD: Duration = Duration::from_secs(30);
 const NVML_SUCCESS: i32 = 0;
 const NVML_ERROR_NOT_SUPPORTED: i32 = 3;
 const NVML_ERROR_NOT_FOUND: i32 = 6;
+const NVML_CLOCK_GRAPHICS: u32 = 0;
 
 /// A card's reading this tick.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -84,6 +85,7 @@ struct Nvml {
     shutdown: unsafe extern "C" fn() -> i32,
     by_bus_id: unsafe extern "C" fn(PCSTR, *mut Device) -> i32,
     power_usage: unsafe extern "C" fn(Device, *mut u32) -> i32,
+    clock_info: unsafe extern "C" fn(Device, u32, *mut u32) -> i32,
     handles: HashMap<(u32, u32), Device>,
 }
 
@@ -113,12 +115,14 @@ impl Nvml {
         type Init = unsafe extern "C" fn() -> i32;
         type ByBusId = unsafe extern "C" fn(PCSTR, *mut Device) -> i32;
         type Power = unsafe extern "C" fn(Device, *mut u32) -> i32;
+        type Clock = unsafe extern "C" fn(Device, u32, *mut u32) -> i32;
         unsafe {
             let init: Init = std::mem::transmute(find(s!("nvmlInit_v2"))?);
             let shutdown: Init = std::mem::transmute(find(s!("nvmlShutdown"))?);
             let by_bus_id: ByBusId =
                 std::mem::transmute(find(s!("nvmlDeviceGetHandleByPciBusId_v2"))?);
             let power_usage: Power = std::mem::transmute(find(s!("nvmlDeviceGetPowerUsage"))?);
+            let clock_info: Clock = std::mem::transmute(find(s!("nvmlDeviceGetClockInfo"))?);
             if init() != NVML_SUCCESS {
                 return None;
             }
@@ -127,9 +131,18 @@ impl Nvml {
                 shutdown,
                 by_bus_id,
                 power_usage,
+                clock_info,
                 handles: HashMap::new(),
             })
         }
+    }
+
+    /// The core clock in MHz, if the card reports it.
+    fn core_mhz(&mut self, card: Card) -> Option<f64> {
+        let handle = self.handle(card).ok()?;
+        let mut mhz = 0;
+        let read = unsafe { (self.clock_info)(handle, NVML_CLOCK_GRAPHICS, &mut mhz) };
+        (read == NVML_SUCCESS).then(|| f64::from(mhz))
     }
 
     /// Fetching a handle starts that card, so only an awake card's is asked
@@ -260,11 +273,16 @@ impl Source for GpuPowerSource {
                 self.relist_soon = true;
             }
         }
+        let mut clock = 0.0;
         if !awake.is_empty() {
             if !self.load(&mut nvml, now) {
                 return Err(unavailable());
             }
             let library = nvml.as_mut().expect("loaded");
+            clock = awake
+                .iter()
+                .filter_map(|&c| library.core_mhz(c))
+                .fold(0.0, f64::max);
             let read: Option<Vec<Read>> = awake.iter().map(|&c| library.watts(c)).collect();
             let Some(read) = read else {
                 // A driver update or a reset leaves the handles stale.
@@ -288,6 +306,7 @@ impl Source for GpuPowerSource {
                 });
             }
         }
+        out.set(MetricKey::GpuClockMhz, clock);
         let watts = total_watts(&readings).ok_or_else(|| {
             SourceError::Unavailable(crate::tr!("This GPU does not report its power").into())
         })?;
