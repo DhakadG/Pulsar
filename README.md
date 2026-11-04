@@ -258,7 +258,7 @@ While the display is off, the PC is locked or the session is disconnected, Pulsa
 - temperatures in °C or °F, memory and GPU memory each as a percentage, the amount in use, or used and total, compact values such as `17.9G`, network rates in bytes or bits per second, a minimum speed below which the taskbar and widget show 0, upload shown above download if you prefer, and a separate color for upload
 - a dot before the network arrows in the color of the connection: internet, the local network only, or none, as Windows judges it for the tray's network icon
 - network as download, upload or both, on one graph tile or a tile for each, with a separate choice for the popup
-- a second reading on a tile's label line, such as CPU temperature on the CPU tile, which saves a tile; extra space between the tiles of different devices; and separate color thresholds for GPU temperature and for power
+- a second reading on a tile, such as CPU temperature on the CPU tile, which saves a tile and moves its graph beside the text; extra space between the tiles of different devices; and separate color thresholds for GPU temperature and for power
 - each drive as its own item, showing its activity, used space or free space; each GPU with its own load, temperature and memory; and all physical network adapters, one, or several side by side
 
 ## Popups

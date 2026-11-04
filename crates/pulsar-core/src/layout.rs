@@ -15,8 +15,8 @@ mod tile;
 
 pub use names::ItemNames;
 pub use tile::{
-    StackedLabel, TileGraphic, TileLook, TileRegions, heat_rows, stacked_label, tile_chrome,
-    tile_regions,
+    StackedLabel, TileGraphic, TileLook, TileRegions, heat_rows, stacked_label, third_line,
+    tile_chrome, tile_regions,
 };
 
 pub trait TextMeasure {
@@ -644,7 +644,7 @@ fn specs_with(config: &Config, gpus: &[u8]) -> Vec<ItemSpec> {
             .item(kind)
             .filter(|i| i.graph)
             .map_or_else(TileGraphic::default, |i| {
-                TileGraphic::of(i.style, cores, hybrid)
+                TileGraphic::of(i.style, cores, hybrid).with_second(i.second.is_some())
             })
     };
     let label_above = |kind| config.item(kind).is_some_and(|i| i.label_above);
@@ -1306,6 +1306,7 @@ fn graph_text_width(
     part: CellPart,
     text: TileText<'_>,
     font_px: f32,
+    third_line: bool,
     m: &dyn TextMeasure,
 ) -> f32 {
     let widest = widest_cell(kind, part);
@@ -1327,10 +1328,16 @@ fn graph_text_width(
         }
         None if labels.vertical => m.width(widest, font_px),
         None => {
-            let second = labels.names.second(kind).map_or(0.0, |second| {
-                icon_gap(font_px) + m.width(widest_cell(second, CellPart::Main), font_px)
-            });
-            (label(part) + second).max(m.width(widest, font_px))
+            let value = m.width(widest, font_px);
+            let second = labels
+                .names
+                .second(kind)
+                .map(|second| m.width(widest_cell(second, CellPart::Main), font_px));
+            label(part).max(match second {
+                Some(second) if third_line => value.max(second),
+                Some(second) => value + icon_gap(font_px) + second,
+                None => value,
+            })
         }
     }
 }
@@ -1439,14 +1446,13 @@ fn graph_layout(
             padding
         };
         let text_px = tile_text_px(font_px, tile_h, tile_h < auto_h, scale, inline, m);
-        // A short tile stops widening once its text stops growing.
-        let stacked_px = font_px.min(stacked_fit_px(tile_h, scale) / GRAPH_FONT_SCALE);
         let min_w = spec.tile.width.map_or(MIN_TILE_DIP, f32::from) * scale;
         for &part in &spec.parts {
             let text_w = if inline {
                 inline_slots(spec.kind, part, look.text, text_px, scale, m).1
             } else {
-                graph_text_width(spec.kind, part, look.text, stacked_px, m)
+                let third = third_line(spec.graphic, tile_h, text_px);
+                graph_text_width(spec.kind, part, look.text, text_px, third, m)
             };
             let look = TileLook {
                 trend: spec.tile.trend,
@@ -2290,7 +2296,7 @@ mod tests {
             upload_on_top: i.upload_on_top,
             names: i.names,
         };
-        let width = graph_text_width(c.kind, c.part, text, c.text_px, &Fixed);
+        let width = graph_text_width(c.kind, c.part, text, c.text_px, false, &Fixed);
         assert!(r.text_x + width <= r.badge.unwrap().x + 0.51);
     }
 
@@ -2349,7 +2355,7 @@ mod tests {
                 upload_on_top: i.upload_on_top,
                 names: i.names,
             };
-            let text_w = graph_text_width(c.kind, c.part, text, c.text_px, &Fixed);
+            let text_w = graph_text_width(c.kind, c.part, text, c.text_px, false, &Fixed);
             assert!(r.text_x + text_w <= arrow.x + 0.51, "{graphic:?}");
             for part in [r.badge, r.strip].into_iter().flatten() {
                 assert!(part.right() <= arrow.x + 0.51, "{graphic:?}");
@@ -2424,7 +2430,7 @@ mod tests {
                 (line, Fixed.line_height(c.text_px))
             } else {
                 (
-                    graph_text_width(c.kind, c.part, text, c.text_px, &Fixed),
+                    graph_text_width(c.kind, c.part, text, c.text_px, false, &Fixed),
                     c.text_px * STACKED_LINES + STACKED_INSET_DIP * scale,
                 )
             };
@@ -2453,11 +2459,12 @@ mod tests {
             upload_on_top: false,
             names: names(),
         };
-        let text = graph_text_width(ItemKind::Cpu, CellPart::Main, labels, 12.0, &Fixed) + 8.0;
+        let text =
+            graph_text_width(ItemKind::Cpu, CellPart::Main, labels, 10.2, false, &Fixed) + 8.0;
         assert!(text < 44.0, "{text}");
         assert_eq!(cpu(None), 44.0);
         assert_eq!(cpu(Some(40)), 40.0, "below the automatic minimum");
-        assert_eq!(cpu(Some(16)), text, "never below the text");
+        assert!((cpu(Some(16)) - text).abs() < 0.01, "never below the text");
         assert_eq!(cpu(Some(90)), 90.0);
         let mut i = graph_input(false);
         i.dpi = 192;
@@ -3020,8 +3027,9 @@ mod tests {
             .iter()
             .find(|c| c.kind == ItemKind::Network)
             .unwrap();
-        // "↓" (6px) + icon gap (4px) + "999 MB/s" (48px) + 2 × 4px padding.
-        assert_eq!(net.rect.w, 6.0 + 4.0 + 48.0 + 8.0);
+        // At the size it is drawn: "↓" (5.1px) + icon gap (3px) + "999 MB/s"
+        // (40.8px) + 2 × 4px padding.
+        assert_eq!(net.rect.w, 56.9);
         let cpu = l.cells.iter().find(|c| c.kind == ItemKind::Cpu).unwrap();
         assert_eq!(cpu.rect.w, 44.0, "short text keeps the minimum tile width");
     }
@@ -3310,11 +3318,12 @@ mod tests {
             }];
             compute_layout(&items, i, &Fixed).cells[0].rect.w
         };
-        // "999 MB/s" (48px) + 2 × 4px padding; a pair adds "↓" and a gap.
-        assert_eq!(width(CellPart::Up), 48.0 + 8.0);
-        assert_eq!(width(CellPart::AdapterDown(0)), 48.0 + 8.0);
-        assert_eq!(width(CellPart::Main), 6.0 + 4.0 + 48.0 + 8.0);
-        assert_eq!(width(CellPart::AdapterPair(0)), 12.0 + 4.0 + 48.0 + 8.0);
+        // "999 MB/s" (40.8px) + 2 × 4px padding; a pair adds "↓" and a gap.
+        let near = |a: f32, b: f32| assert!((a - b).abs() < 0.01, "{a} {b}");
+        near(width(CellPart::Up), 40.8 + 8.0);
+        near(width(CellPart::AdapterDown(0)), 40.8 + 8.0);
+        near(width(CellPart::Main), 5.1 + 3.0 + 40.8 + 8.0);
+        near(width(CellPart::AdapterPair(0)), 10.2 + 3.0 + 40.8 + 8.0);
     }
 
     #[test]
@@ -3430,9 +3439,9 @@ mod tests {
                     [52.0, 4.0, 44.0, 40.0, 56.0, 4.0],
                     [100.0, 4.0, 44.0, 40.0, 104.0, 4.0],
                     [148.0, 4.0, 44.0, 40.0, 152.0, 4.0],
-                    [196.0, 4.0, 66.0, 40.0, 200.0, 4.0],
+                    [196.0, 4.0, 56.9, 40.0, 200.0, 4.0],
                 ],
-                266.0,
+                256.9,
                 48.0
             )
         );
@@ -3986,6 +3995,17 @@ mod tests {
             assert_no_overlap(&l);
             assert_inside(&l);
         }
+    }
+
+    #[test]
+    fn a_second_reading_moves_a_graph_aside_and_takes_a_third_line() {
+        assert_eq!(TileGraphic::Behind.with_second(true), TileGraphic::Beside);
+        assert_eq!(TileGraphic::Behind.with_second(false), TileGraphic::Behind);
+        assert_eq!(TileGraphic::Spark.with_second(true), TileGraphic::Spark);
+        assert!(third_line(TileGraphic::Beside, 55.0, 12.75));
+        assert!(third_line(TileGraphic::Cores(16), 55.0, 12.75));
+        assert!(!third_line(TileGraphic::Beside, 40.0, 12.75), "too short");
+        assert!(!third_line(TileGraphic::Behind, 55.0, 12.75));
     }
 
     #[test]

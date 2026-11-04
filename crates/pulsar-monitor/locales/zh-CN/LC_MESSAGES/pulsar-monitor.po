@@ -1782,8 +1782,8 @@ msgid "Second reading"
 msgstr "第二读数"
 
 #: ui/settings.slint
-msgid "Graph mode: another item's value on this tile's label line. Turn that item off to save a tile."
-msgstr "图表模式：在此磁贴的标签行显示另一项目的值。关闭该项目可省下一个磁贴。"
+msgid "Graph mode: another item's value under this tile's own, with the graph beside them. Turn that item off to save a tile."
+msgstr "图表模式：在此磁贴的值下方显示另一项目的值，图表移到旁边。关闭该项目可省下一个磁贴。"
 
 #: ui/settings.slint
 msgid "Popup width"
