@@ -38,6 +38,9 @@ const BATTERY_H_DIP: f32 = 12.0;
 const BADGE_GAP_DIP: f32 = 4.0;
 const TREND_DIP: f32 = 8.0;
 const TREND_GAP_DIP: f32 = 3.0;
+/// Where a tile's label line starts, and its height in ems.
+const LABEL_TOP_DIP: f32 = 2.0;
+const LABEL_LINE_EM: f32 = 1.3;
 
 /// What a tile needs room for beside its text.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -393,6 +396,15 @@ pub fn tile_regions(
             h,
         }
     });
+    // A label on its own line stays clear of the graph, whatever its color.
+    let labelled = !look.inline
+        && !look.text.vertical_labels
+        && network_pair(kind, part, look.text.upload_on_top).is_none();
+    if labelled {
+        let label_h = (LABEL_TOP_DIP * scale + px * LABEL_LINE_EM).round();
+        graph.y = rect.y + label_h;
+        graph.h = (rect.y + rect.h - inset - graph.y).max(1.0);
+    }
     TileRegions {
         stack,
         ring,

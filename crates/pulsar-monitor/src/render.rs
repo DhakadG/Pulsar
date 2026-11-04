@@ -178,6 +178,12 @@ impl Frame<'_> {
     }
 }
 
+/// The opposite of the text, so its outline stands out from any graph.
+fn halo_color(frame: &Frame) -> Color {
+    let shade = if frame.palette.light() { 255 } else { 0 };
+    Color::rgb(shade, shade, shade).with_alpha(0.75)
+}
+
 /// The load colors for the connection: low with internet access, high with
 /// the local network only, critical with neither; faint until Windows says.
 /// Where a value starts when it begins at `x`: rates end where their widest
@@ -818,7 +824,8 @@ impl Renderer {
                 self.draw_label(text, frame, small_px, cell.kind, cell.part, x, top)?;
                 let value = frame.value_text(cell.kind, cell.part);
                 let x = value_left(text, cell.kind, cell.part, &value, x, small_px);
-                self.text_at(text, &small, &value, x, bottom, color(cell.part))?;
+                let halo = (graphic == TileGraphic::Behind).then(|| halo_color(frame));
+                self.halo_text_at(text, &small, &value, x, bottom, color(cell.part), halo)?;
             }
         }
         Ok(())
@@ -1616,6 +1623,26 @@ impl Renderer {
                 &collection,
             )
         }
+    }
+
+    /// Text over a graph, on a soft outline so any graph color leaves it legible.
+    #[allow(clippy::too_many_arguments)]
+    fn halo_text_at(
+        &self,
+        text: &Text,
+        format: &IDWriteTextFormat,
+        s: &str,
+        x: f32,
+        y: f32,
+        color: Color,
+        halo: Option<Color>,
+    ) -> Result<()> {
+        if let Some(halo) = halo {
+            for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
+                self.text_at(text, format, s, x + dx, y + dy, halo)?;
+            }
+        }
+        self.text_at(text, format, s, x, y, color)
     }
 
     pub(crate) fn text_at(
@@ -2601,8 +2628,8 @@ pub(crate) mod tests {
 
     #[test]
     fn text_only_items_draw_no_graph() {
-        // The CPU graph peaks at 100%, so the tile's top-right corner is ink
-        // only while the graph is drawn.
+        // The CPU graph peaks at 100%, so the tile's right edge under the
+        // label line is ink only while the graph is drawn.
         let corner = |config: &Config| {
             let (surface, layout) = render_with(DisplayMode::Graph, &[100.0; 60], config);
             let cpu = layout
@@ -2610,7 +2637,7 @@ pub(crate) mod tests {
                 .iter()
                 .find(|c| c.kind == ItemKind::Cpu)
                 .unwrap();
-            alpha_at(&surface, cpu.rect.right() - 3.0, cpu.rect.y + 3.0)
+            alpha_at(&surface, cpu.rect.right() - 3.0, cpu.rect.y + 15.0)
         };
         let mut config = Config::default();
         config.display.tile_opacity = Some(0);
@@ -2740,6 +2767,31 @@ pub(crate) mod tests {
             center(CellPart::Up) >> 24 < 0x40,
             "only the first arrow has it"
         );
+    }
+
+    #[test]
+    fn a_graph_behind_the_text_leaves_the_label_line_clear() {
+        let ink = |style| {
+            let mut config = Config::default();
+            config.display.tile_opacity = Some(0);
+            config.display.labels = pulsar_core::config::LabelStyle::None;
+            config.display.icons = true;
+            config.item_mut(ItemKind::Cpu).unwrap().style = style;
+            let (surface, layout) = render_with(DisplayMode::Graph, &[100.0; 60], &config);
+            let cell = layout
+                .cells
+                .iter()
+                .find(|c| c.kind == ItemKind::Cpu)
+                .unwrap();
+            let (x, y) = (cell.rect.right() - 6.0, cell.rect.y + 4.0);
+            alpha_at(&surface, x, y)
+        };
+        assert_eq!(
+            ink(GraphStyle::Area),
+            1,
+            "only the hit-test fill above the graph"
+        );
+        assert_eq!(ink(GraphStyle::Meter), 1);
     }
 
     #[test]
@@ -2929,7 +2981,8 @@ pub(crate) mod tests {
     #[test]
     fn every_graph_style_draws_ink_where_the_graph_peaks() {
         use pulsar_core::config::GraphStyle;
-        // A full-height history: every style inks the top right of the tile.
+        // A full-height history: every style inks the right of the tile, just
+        // below the label line.
         for style in [
             GraphStyle::Area,
             GraphStyle::Line,
@@ -2945,7 +2998,7 @@ pub(crate) mod tests {
                 .iter()
                 .find(|c| c.kind == ItemKind::Cpu)
                 .unwrap();
-            let alpha = alpha_at(&surface, cpu.rect.right() - 3.0, cpu.rect.y + 1.5);
+            let alpha = alpha_at(&surface, cpu.rect.right() - 3.0, cpu.rect.y + 15.0);
             assert!(alpha > 0x40, "{style:?} drew nothing at the peak ({alpha})");
         }
     }
