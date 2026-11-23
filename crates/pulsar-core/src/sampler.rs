@@ -418,10 +418,13 @@ fn popup_sensor_sources() -> Vec<Box<dyn Source>> {
 
 /// Whether the details window samples `kind` while its item is off. Pinging
 /// is traffic the user turned off, asking for frame rates starts a trace in
-/// the service, and NVIDIA's library keeps about 20 MB once loaded, even
+/// the service, and NVIDIA's library, which the GPU clock reads too, keeps about 20 MB once loaded, even
 /// after it is freed.
 fn sampled_as_extra(kind: ItemKind) -> bool {
-    !matches!(kind, ItemKind::Ping | ItemKind::Fps | ItemKind::GpuPower)
+    !matches!(
+        kind,
+        ItemKind::Ping | ItemKind::Fps | ItemKind::GpuPower | ItemKind::GpuClock
+    )
 }
 
 /// Windows' own readings, for what the sensor service did not provide;
@@ -778,7 +781,12 @@ mod tests {
 
     #[test]
     fn details_leaves_out_traffic_traces_and_nvml() {
-        for kind in [ItemKind::Ping, ItemKind::Fps, ItemKind::GpuPower] {
+        for kind in [
+            ItemKind::Ping,
+            ItemKind::Fps,
+            ItemKind::GpuPower,
+            ItemKind::GpuClock,
+        ] {
             assert!(!sampled_as_extra(kind), "{kind:?}");
         }
         assert!(sampled_as_extra(ItemKind::Gpu));
