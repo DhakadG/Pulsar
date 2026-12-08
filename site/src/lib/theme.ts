@@ -1,4 +1,4 @@
-import { darkenTo, isHex } from './color.ts';
+import { darkenTo, isHex, luminance } from './color.ts';
 
 export type ItemKey =
   | 'cpu'
@@ -164,13 +164,24 @@ export function resolve(theme: Theme, lightTaskbar: boolean): Resolved {
       v = { ...WINDOWS.light, items };
     }
   }
+  const onLight = lightTaskbar && (!!theme.light || dark.panelOpacity < OWN_BACKGROUND_OPACITY);
+  const readable = (c: string) =>
+    onLight ? darkenTo(c, WINDOWS.light.panel, LIGHT_ITEM_CONTRAST) : c;
+  const defaults = Object.fromEntries(
+    Object.entries(DEFAULT_ITEMS).map(([k, c]) => [k, readable(c)]),
+  ) as Record<ItemKey, string>;
   return {
     ...v,
     colorLabels: theme.colorLabels,
-    items: { ...DEFAULT_ITEMS, ...v.items },
-    up: v.items.network ?? DEFAULT_UP,
+    items: { ...defaults, ...v.items },
+    up: v.items.network ?? readable(DEFAULT_UP),
     derived: lightTaskbar && !theme.light && dark.panelOpacity < OWN_BACKGROUND_OPACITY,
   };
+}
+
+/** Whether what the overlay sits on is light: its panel once that hides the taskbar. */
+export function surfaceLight(v: Resolved, lightTaskbar: boolean): boolean {
+  return v.panelOpacity >= OWN_BACKGROUND_OPACITY ? luminance(v.panel) > 0.179 : lightTaskbar;
 }
 
 function fill(variant: Partial<Variant>, base: Omit<Filled, 'items'>): Filled {

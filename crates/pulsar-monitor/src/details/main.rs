@@ -31,7 +31,7 @@ use pulsar_core::history::HistoryStore;
 use pulsar_core::metric::{ItemKind, MetricKey, Snapshot};
 use pulsar_core::sampler::Sampler;
 use pulsar_core::single_instance::SingleInstance;
-use pulsar_core::{crash, ipc, l10n, logging, paths, project, sensors};
+use pulsar_core::{crash, ipc, l10n, logging, paths, project, sensors, system_theme, theme};
 use slint::{ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel};
 use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::UI::Shell::ShellExecuteW;
@@ -134,6 +134,7 @@ struct App {
     latest: Snapshot,
     extremes: Extremes,
     config: Config,
+    theme: theme::Theme,
     /// The config file's time and size when last read, to read it again only
     /// once it changes; a failed read leaves it, so the next refresh retries.
     config_stamp: Option<(SystemTime, u64)>,
@@ -168,6 +169,8 @@ impl App {
         }
         let config = config::read(&path).ok()?;
         self.config_stamp = stamp;
+        // A theme file may have changed though the settings did not.
+        self.theme = theme::configured(&config);
         Some(config)
     }
 
@@ -196,13 +199,16 @@ impl App {
             self.config = config;
         }
         let Some(ui) = self.ui.upgrade() else { return };
+        let light = !ui.get_dark();
         let data = Data {
             info: &self.info,
             latest: &self.latest,
             history: &self.history,
             extremes: &self.extremes,
             config: &self.config,
-            accent: graph::accent(),
+            accent: system_theme::accent_rgb(),
+            theme: self.theme.colors(light),
+            light,
             uptime: Duration::from_millis(unsafe { GetTickCount64() }),
             service: sensors::read().map(drop),
             prefs: &self.prefs,
@@ -401,6 +407,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         extremes: Extremes::default(),
         page: Page::Overview,
         config: config.clone(),
+        theme: theme::Theme::windows(),
         config_stamp: None,
     };
     APP.with(|cell| *cell.borrow_mut() = Some(app));

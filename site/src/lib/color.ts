@@ -47,9 +47,11 @@ export function contrast(a: string, b: string): number {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
+/** The steps of Pulsar's `darken_to_contrast`, so the preview shows the app's colors. */
 export function darkenTo(c: string, bg: string, min: number): string {
   let out = c;
-  for (let t = 0.05; contrast(out, bg) < min && t <= 1; t += 0.05) out = mix(c, '#000000', t);
+  for (let i = 0; i < 40 && contrast(out, bg) < min; i++)
+    out = hex(rgb(out).map((v) => Math.floor(v * 0.92)));
   return out;
 }
 

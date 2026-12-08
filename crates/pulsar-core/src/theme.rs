@@ -11,7 +11,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::colors::{self, Rgb};
+use crate::colors::{self, Load, Rgb};
+use crate::config::{ColorMode, Config};
 use crate::layout::CellPart;
 use crate::metric::ItemKind;
 
@@ -23,7 +24,7 @@ const MAX_FILE_BYTES: u64 = 64 * 1024;
 
 /// A dark variant this opaque brings its own background, so it also serves
 /// a light taskbar unchanged.
-const OWN_BACKGROUND_OPACITY: u8 = 50;
+pub const OWN_BACKGROUND_OPACITY: u8 = 50;
 
 /// Item colors derived for a light taskbar keep at least this contrast
 /// against it.
@@ -81,6 +82,9 @@ pub struct Colors {
     /// 0–100; 0 draws no panel behind the overlay.
     pub panel_opacity: u8,
     items: Vec<(ItemKind, Rgb)>,
+    /// Darkens the default colors of items the theme leaves out, so they read
+    /// on a light taskbar.
+    on_light: bool,
 }
 
 impl Colors {
@@ -94,6 +98,7 @@ impl Colors {
             panel: t.panel,
             panel_opacity: 0,
             items: Vec::new(),
+            on_light: light,
         }
     }
 
@@ -101,7 +106,16 @@ impl Colors {
         self.items
             .iter()
             .find(|(k, _)| *k == kind)
-            .map_or_else(|| colors::default_rgb(kind, part), |(_, c)| *c)
+            .map_or_else(|| self.default_item(kind, part), |(_, c)| *c)
+    }
+
+    fn default_item(&self, kind: ItemKind, part: CellPart) -> Rgb {
+        let color = colors::default_rgb(kind, part);
+        if self.on_light {
+            darken_to_contrast(color, colors::theme_rgb(true).panel, LIGHT_ITEM_CONTRAST)
+        } else {
+            color
+        }
     }
 
     pub fn set_item(&mut self, kind: ItemKind, color: Rgb) {
@@ -135,6 +149,7 @@ impl Colors {
                 .panel_opacity
                 .map_or(base.panel_opacity, |o| o.min(100)),
             items,
+            on_light: base.on_light,
         }
     }
 
@@ -305,6 +320,11 @@ pub fn list(dir: Option<&Path>) -> Vec<Entry> {
     entries
 }
 
+/// The theme `config` chooses.
+pub fn configured(config: &Config) -> Theme {
+    load(themes_dir().as_deref(), config.display.theme.as_deref())
+}
+
 /// The theme with `id`, or Windows default when it is missing or unreadable.
 pub fn load(dir: Option<&Path>, id: Option<&str>) -> Theme {
     let Some(id) = id.filter(|id| *id != DEFAULT_ID) else {
@@ -422,8 +442,10 @@ fn kind_key(kind: ItemKind) -> &'static str {
     }
 }
 
-fn parse_hex(s: &str) -> Option<Rgb> {
+/// `#RRGGBB`, with any space around it; anything else is `None`.
+pub fn parse_hex(s: &str) -> Option<Rgb> {
     let hex = s
+        .trim()
         .strip_prefix('#')
         .filter(|h| h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit()))?;
     let byte = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).ok();
@@ -432,6 +454,44 @@ fn parse_hex(s: &str) -> Option<Rgb> {
 
 pub fn to_hex((r, g, b): Rgb) -> String {
     format!("#{r:02X}{g:02X}{b:02X}")
+}
+
+/// What `kind`'s `part` is drawn in, load aside. The overlay and the details
+/// window both ask here, so they agree.
+pub fn item_color(
+    config: &Config,
+    theme: &Colors,
+    accent: Option<Rgb>,
+    kind: ItemKind,
+    part: CellPart,
+) -> Rgb {
+    let item = config.item(kind);
+    let custom = item.and_then(|i| i.color.as_deref()).and_then(parse_hex);
+    match item.map_or(ColorMode::Item, |i| i.color_mode) {
+        ColorMode::Accent => accent.or(custom),
+        _ => custom.or(accent.filter(|_| config.display.accent_graphs)),
+    }
+    .unwrap_or_else(|| theme.item(kind, part))
+}
+
+/// The color for `level`: the custom one, else the default for a surface
+/// that is light or dark.
+pub fn load_color(config: &Config, level: Load, light_surface: bool) -> Rgb {
+    let custom = &config.display.load_colors;
+    match level {
+        Load::Low => &custom.low,
+        Load::Moderate => &custom.moderate,
+        Load::High => &custom.high,
+        Load::Critical => &custom.critical,
+    }
+    .as_deref()
+    .and_then(parse_hex)
+    .unwrap_or_else(|| colors::load_rgb(level, light_surface))
+}
+
+/// Whether dark text reads better on `c` than white does.
+pub fn is_light(c: Rgb) -> bool {
+    contrast(c, (0, 0, 0)) > contrast(c, (0xFF, 0xFF, 0xFF))
 }
 
 /// WCAG relative luminance.
@@ -479,6 +539,80 @@ mod tests {
                 assert_eq!(theme.dark.items.len(), ItemKind::ALL.len(), "{}", entry.id);
             }
         }
+    }
+
+    #[test]
+    fn darkening_gives_the_site_preview_the_same_color() {
+        // site/src/lib/theme.test.ts expects the same result.
+        let panel = colors::theme_rgb(true).panel;
+        assert_eq!(
+            darken_to_contrast((0x5E, 0xEA, 0xD4), panel, LIGHT_ITEM_CONTRAST),
+            (0x3C, 0x98, 0x8A)
+        );
+    }
+
+    #[test]
+    fn default_items_read_on_a_light_taskbar() {
+        let light = Colors::windows(true);
+        for kind in ItemKind::ALL {
+            let color = light.item(kind, CellPart::Main);
+            assert!(
+                contrast(color, light.panel) >= LIGHT_ITEM_CONTRAST,
+                "{kind:?}"
+            );
+        }
+        assert_ne!(
+            light.item(ItemKind::Network, CellPart::Down),
+            light.item(ItemKind::Network, CellPart::Up)
+        );
+        assert_eq!(
+            Colors::windows(false).item(ItemKind::Cpu, CellPart::Main),
+            colors::default_rgb(ItemKind::Cpu, CellPart::Main)
+        );
+    }
+
+    #[test]
+    fn a_dark_panel_keeps_the_default_items_on_a_light_taskbar() {
+        let file: ThemeFile = toml::from_str("[dark]\npanel_opacity = 80").unwrap();
+        let theme = Theme::from_file("x", &file);
+        assert_eq!(
+            theme.light.item(ItemKind::Cpu, CellPart::Main),
+            colors::default_rgb(ItemKind::Cpu, CellPart::Main)
+        );
+    }
+
+    #[test]
+    fn item_colors_follow_the_mode_then_the_custom_color_then_the_theme() {
+        let theme = Colors::windows(false);
+        let accent = Some((1, 2, 3));
+        let mut c = Config::default();
+        let color =
+            |c: &Config, accent| item_color(c, &theme, accent, ItemKind::Cpu, CellPart::Main);
+        assert_eq!(color(&c, accent), theme.item(ItemKind::Cpu, CellPart::Main));
+        c.display.accent_graphs = true;
+        assert_eq!(color(&c, accent), (1, 2, 3));
+        c.item_mut(ItemKind::Cpu).unwrap().color = Some("#102030".into());
+        assert_eq!(color(&c, accent), (0x10, 0x20, 0x30));
+        c.item_mut(ItemKind::Cpu).unwrap().color_mode = ColorMode::Accent;
+        assert_eq!(color(&c, accent), (1, 2, 3));
+        assert_eq!(color(&c, None), (0x10, 0x20, 0x30));
+    }
+
+    #[test]
+    fn a_custom_load_color_replaces_only_its_own_level() {
+        let mut c = Config::default();
+        c.display.load_colors.high = Some("#102030".into());
+        assert_eq!(load_color(&c, Load::High, true), (0x10, 0x20, 0x30));
+        assert_eq!(
+            load_color(&c, Load::Low, true),
+            colors::load_rgb(Load::Low, true)
+        );
+    }
+
+    #[test]
+    fn surfaces_are_light_or_dark_by_what_reads_on_them() {
+        assert!(is_light(colors::theme_rgb(true).panel));
+        assert!(!is_light(colors::theme_rgb(false).panel));
     }
 
     #[test]

@@ -3,6 +3,8 @@
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::core::{PCWSTR, w};
 
+use crate::colors::Rgb;
+
 fn read_dword(subkey: PCWSTR, value: PCWSTR) -> Option<u32> {
     let mut data = 0u32;
     let mut size = size_of::<u32>() as u32;
@@ -31,9 +33,11 @@ pub fn taskbar_is_light() -> bool {
     .is_some_and(|v| v != 0)
 }
 
-/// DWM's accent color as `0xAABBGGRR`.
-pub fn accent_abgr() -> Option<u32> {
-    read_dword(w!(r"Software\Microsoft\Windows\DWM"), w!("AccentColor"))
+/// DWM's accent color, which it stores as `0xAABBGGRR`.
+pub fn accent_rgb() -> Option<Rgb> {
+    let [r, g, b, _] =
+        read_dword(w!(r"Software\Microsoft\Windows\DWM"), w!("AccentColor"))?.to_le_bytes();
+    Some((r, g, b))
 }
 
 #[cfg(test)]
@@ -43,6 +47,6 @@ mod tests {
     #[test]
     fn reads_theme_from_registry_without_panicking() {
         let _ = taskbar_is_light();
-        let _ = accent_abgr();
+        let _ = accent_rgb();
     }
 }

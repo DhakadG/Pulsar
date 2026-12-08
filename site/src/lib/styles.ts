@@ -89,6 +89,21 @@ export function loadOf(k: ItemKey, raw: number, p: Profile, light: boolean): str
   return unit ? loadColorBand(band(unit, raw, p.load), light, p.load) : null;
 }
 
+const usesAccent = (item: ItemSettings, p: Profile) =>
+  item.colorMode === 'accent' || (p.accentGraphs && !item.color);
+
+/** Item `k`'s color, load aside. */
+function itemColor(
+  k: ItemKey,
+  v: Resolved,
+  p: Profile,
+  item: ItemSettings,
+  light: boolean,
+): string {
+  if (usesAccent(item, p)) return light ? ACCENT.light : ACCENT.dark;
+  return v.items[k];
+}
+
 export function graphColor(
   k: ItemKey,
   v: Resolved,
@@ -97,10 +112,8 @@ export function graphColor(
   item: ItemSettings,
   light: boolean,
 ): string {
-  if (item.colorMode === 'load') return loadOf(k, sim.raw(k), p, light) ?? v.items[k];
-  if (item.colorMode === 'accent' || (p.accentGraphs && !item.color))
-    return light ? ACCENT.light : ACCENT.dark;
-  return v.items[k];
+  const load = item.colorMode === 'load' ? loadOf(k, sim.raw(k), p, light) : null;
+  return load ?? itemColor(k, v, p, item, light);
 }
 
 /** The widget and popups keep the theme's text and panel; only the overlay takes these. */
@@ -242,9 +255,9 @@ export function renderTile(k: ItemKey, ctx: TileContext, connDot = dotOn(ctx.p))
   const net = k === 'network';
   const upOnly = net && p.network.show === 'upload';
   const base = graphColor(k, v, sim, p, item, light);
-  const up = item.colorMode === 'item' && (!p.accentGraphs || item.color) ? v.up : base;
+  const up = usesAccent(item, p) ? base : v.up;
   const c = upOnly ? up : base;
-  const L = v.colorLabels ? v.items[k] : v.label;
+  const L = v.colorLabels ? itemColor(k, v, p, item, light) : v.label;
   const T = v.text;
   const text = net ? '' : sim.text(k);
   const hist = upOnly ? sim.upHistory() : sim.history(k);
@@ -750,7 +763,7 @@ export function textColumns(keys: ItemKey[], ctx: Omit<TileContext, 'item'>): Te
   const { v, sim, p, light } = ctx;
   const cell = (k: ItemKey): TextCell => {
     const item = p.items[k];
-    const L = v.colorLabels ? v.items[k] : v.label;
+    const L = v.colorLabels ? itemColor(k, v, p, item, light) : v.label;
     return {
       key: k,
       name: META[k].name,

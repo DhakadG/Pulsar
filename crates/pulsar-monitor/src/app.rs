@@ -39,10 +39,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
     LoadCursorW, MA_NOACTIVATE, MSG, PBT_POWERSETTINGCHANGE, PostQuitMessage, RegisterClassW,
     RegisterWindowMessageW, SM_CXDRAG, SM_SWAPBUTTON, SetCoalescableTimer, SetCursor, SetTimer,
     TranslateMessage, WM_APPCOMMAND, WM_CAPTURECHANGED, WM_CHANGEUISTATE, WM_CONTEXTMENU,
-    WM_DESTROY, WM_DISPLAYCHANGE, WM_HOTKEY, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE,
-    WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_POWERBROADCAST, WM_RBUTTONUP,
-    WM_SETCURSOR, WM_SETTINGCHANGE, WM_TIMER, WM_WTSSESSION_CHANGE, WNDCLASSW, WS_EX_TOOLWINDOW,
-    WS_POPUP,
+    WM_DESTROY, WM_DISPLAYCHANGE, WM_DWMCOLORIZATIONCOLORCHANGED, WM_HOTKEY, WM_LBUTTONDOWN,
+    WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY,
+    WM_POWERBROADCAST, WM_RBUTTONUP, WM_SETCURSOR, WM_SETTINGCHANGE, WM_TIMER,
+    WM_WTSSESSION_CHANGE, WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::{HSTRING, PCWSTR, Result, w};
 
@@ -2313,7 +2313,8 @@ unsafe extern "system" fn host_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         WM_TIMER => {
             with_app(|a| a.on_timer(wp.0));
         }
-        WM_SETTINGCHANGE => {
+        // Windows can pick a new accent by itself, from a changing wallpaper.
+        WM_SETTINGCHANGE | WM_DWMCOLORIZATIONCOLORCHANGED => {
             if with_app(App::on_settings_changed).is_none() {
                 defer(|d| d.settings_changed = true);
             }
@@ -2505,6 +2506,19 @@ pub fn run(recovered: bool) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_accent_change_refreshes_the_palette_like_a_settings_change() {
+        unsafe {
+            host_proc(
+                HWND::default(),
+                WM_DWMCOLORIZATIONCOLORCHANGED,
+                WPARAM(0),
+                LPARAM(0),
+            );
+        }
+        assert!(take_deferred().settings_changed);
+    }
 
     #[test]
     fn broadcasts_missed_while_busy_are_deferred() {

@@ -3,7 +3,7 @@
   import type { LoadLevel } from '../../profile.ts';
   import { app, editTheme } from '../../state.svelte.ts';
   import { loadColorBand } from '../../styles.ts';
-  import { META, resolve } from '../../theme.ts';
+  import { META, resolve, surfaceLight } from '../../theme.ts';
   import { keep } from '../../ui.ts';
   import CheckField from '../fields/CheckField.svelte';
   import OwnColorField from '../fields/OwnColorField.svelte';
@@ -215,7 +215,7 @@
   <p class="note">For items colored by load, and the tint, bubble and heat styles.</p>
   <div class="surfaces">
     {#each LOADS as [k, name], i (k)}
-      {@const c = loadColorBand(i, app.light, app.profile.load)}
+      {@const c = loadColorBand(i, surfaceLight(shown, app.light), app.profile.load)}
       <label class="surface">
         <input
           type="color"

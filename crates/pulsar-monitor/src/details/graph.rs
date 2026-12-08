@@ -2,13 +2,11 @@
 
 use std::fmt::Write;
 
-use pulsar_core::colors::default_rgb;
-use pulsar_core::config::Config;
+use pulsar_core::colors::Rgb;
 use pulsar_core::display::graph_max;
 use pulsar_core::format::format_value;
 use pulsar_core::history::{History, HistoryStore};
-use pulsar_core::layout::CellPart;
-use pulsar_core::metric::{ItemKind, MetricKey};
+use pulsar_core::metric::MetricKey;
 use slint::Color;
 
 use crate::Graph;
@@ -69,44 +67,8 @@ pub fn recent(history: &History, count: usize, key: MetricKey) -> Paths {
     paths(values.into_iter(), count, graph_max(key.unit(), &[history]))
 }
 
-/// What the overlay draws a series in: the item's own color, the Windows
-/// accent when asked for, or the default.
-pub fn series_color(
-    config: &Config,
-    accent: Option<Color>,
-    kind: ItemKind,
-    part: CellPart,
-) -> Color {
-    let custom = config
-        .items
-        .iter()
-        .find(|i| i.kind == kind)
-        .and_then(|i| i.color.as_deref())
-        .and_then(parse_hex);
-    custom
-        .or(if config.display.accent_graphs {
-            accent
-        } else {
-            None
-        })
-        .unwrap_or_else(|| {
-            let (r, g, b) = default_rgb(kind, part);
-            Color::from_rgb_u8(r, g, b)
-        })
-}
-
-fn parse_hex(hex: &str) -> Option<Color> {
-    let digits = hex.strip_prefix('#')?;
-    if digits.len() != 6 {
-        return None;
-    }
-    let v = u32::from_str_radix(digits, 16).ok()?;
-    Some(Color::from_rgb_u8((v >> 16) as u8, (v >> 8) as u8, v as u8))
-}
-
-pub fn accent() -> Option<Color> {
-    pulsar_core::system_theme::accent_abgr()
-        .map(|abgr| Color::from_rgb_u8(abgr as u8, (abgr >> 8) as u8, (abgr >> 16) as u8))
+pub fn color((r, g, b): Rgb) -> Color {
+    Color::from_rgb_u8(r, g, b)
 }
 
 /// A clockwise arc from twelve o'clock covering `fraction` of a circle
@@ -233,28 +195,5 @@ mod tests {
         assert_eq!(heat(50.0), Color::from_rgb_u8(108, 203, 95));
         assert_eq!(heat(60.0), Color::from_rgb_u8(177, 206, 85));
         assert_eq!(heat(120.0), Color::from_rgb_u8(255, 90, 95));
-    }
-
-    #[test]
-    fn colors_follow_the_overlay() {
-        let mut config = Config::default();
-        let cpu = series_color(&config, None, ItemKind::Cpu, CellPart::Main);
-        assert_eq!(cpu, Color::from_rgb_u8(0x4C, 0xC2, 0xFF));
-        config.display.accent_graphs = true;
-        let accent = Color::from_rgb_u8(1, 2, 3);
-        assert_eq!(
-            series_color(&config, Some(accent), ItemKind::Cpu, CellPart::Main),
-            accent
-        );
-        config
-            .items
-            .iter_mut()
-            .find(|i| i.kind == ItemKind::Cpu)
-            .unwrap()
-            .color = Some("#102030".into());
-        assert_eq!(
-            series_color(&config, Some(accent), ItemKind::Cpu, CellPart::Main),
-            Color::from_rgb_u8(0x10, 0x20, 0x30)
-        );
     }
 }

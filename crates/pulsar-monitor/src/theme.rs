@@ -3,7 +3,9 @@ use pulsar_core::config::{ColorMode, Config, LoadThresholds};
 use pulsar_core::display::{Trend, metric_for};
 use pulsar_core::layout::CellPart;
 use pulsar_core::metric::ItemKind;
+use pulsar_core::system_theme;
 pub use pulsar_core::theme::Theme;
+use pulsar_core::theme::{OWN_BACKGROUND_OPACITY, is_light, item_color, load_color, parse_hex};
 use windows::Win32::Graphics::Gdi::{
     COLOR_HIGHLIGHT, COLOR_HOTLIGHT, COLOR_WINDOW, COLOR_WINDOWTEXT, GetSysColor,
 };
@@ -36,11 +38,7 @@ impl Color {
 
     /// `#RRGGBB`.
     pub fn parse_hex(s: &str) -> Option<Self> {
-        let hex = s
-            .strip_prefix('#')
-            .filter(|h| h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit()))?;
-        let byte = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).ok();
-        Some(Self::rgb(byte(0)?, byte(2)?, byte(4)?))
+        parse_hex(s).map(rgb)
     }
 
     /// DWM stores the accent color as `0xAABBGGRR`.
@@ -71,9 +69,14 @@ pub struct Palette {
     /// Items colored by how high their value is.
     by_load: Vec<ItemKind>,
     load_thresholds: LoadThresholds,
-    /// Custom colors, low to critical.
-    load_colors: [Option<Color>; 4],
+    /// Low to critical.
+    load_colors: [Color; 4],
+    /// Whether the taskbar is light; the tray and the menu match it.
     light: bool,
+    /// Whether what the overlay sits on is light: its panel once that hides
+    /// the taskbar, else the taskbar.
+    pub surface_light: bool,
+    pub popup_light: bool,
     color_labels: bool,
 }
 
@@ -84,11 +87,13 @@ impl Palette {
         if let Some(p) = Self::high_contrast() {
             return p;
         }
-        let theme = pulsar_core::theme::load(
-            pulsar_core::theme::themes_dir().as_deref(),
-            config.display.theme.as_deref(),
-        );
-        Self::new(taskbar_is_light(), config, accent_color(), &theme)
+        let theme = pulsar_core::theme::configured(config);
+        Self::new(
+            taskbar_is_light(),
+            config,
+            system_theme::accent_rgb(),
+            &theme,
+        )
     }
 
     fn high_contrast() -> Option<Self> {
@@ -114,6 +119,8 @@ impl Palette {
             sys(COLOR_WINDOW),
             sys(COLOR_HIGHLIGHT),
         );
+        let warning = sys(COLOR_HOTLIGHT);
+        let light = back.r + back.g + back.b > 1.5;
         let items = ItemKind::ALL
             .into_iter()
             .flat_map(|k| [(k, CellPart::Main), (k, CellPart::Down), (k, CellPart::Up)])
@@ -129,17 +136,24 @@ impl Palette {
             panel: Some(back),
             popup: back,
             popup_border: text,
-            warning: sys(COLOR_HOTLIGHT),
+            warning,
             items,
             by_load: Vec::new(),
-            light: back.r + back.g + back.b > 1.5,
+            light,
+            surface_light: light,
+            popup_light: light,
             load_thresholds: LoadThresholds::default(),
-            load_colors: [None; 4],
+            load_colors: [highlight, highlight, warning, warning],
             color_labels: false,
         })
     }
 
-    pub fn new(light_taskbar: bool, config: &Config, accent: Option<Color>, theme: &Theme) -> Self {
+    pub fn new(
+        light_taskbar: bool,
+        config: &Config,
+        accent: Option<colors::Rgb>,
+        theme: &Theme,
+    ) -> Self {
         let theme = theme.colors(light_taskbar);
         let (text, label, theme_panel) = (rgb(theme.text), rgb(theme.label), rgb(theme.panel));
         let opacity = |percent: u8| f32::from(percent.min(100)) / 100.0;
@@ -162,13 +176,18 @@ impl Palette {
             .unwrap_or(theme_tile)
             .with_alpha(d.tile_opacity.map_or(theme_tile.a, opacity));
         let panel_opacity = d.panel_opacity.unwrap_or(theme.panel_opacity);
-        let panel = (panel_opacity > 0).then(|| {
-            d.panel_color
-                .as_deref()
-                .and_then(Color::parse_hex)
-                .unwrap_or(theme_panel)
-                .with_alpha(opacity(panel_opacity))
-        });
+        let panel_rgb = d
+            .panel_color
+            .as_deref()
+            .and_then(parse_hex)
+            .unwrap_or(theme.panel);
+        let panel = (panel_opacity > 0).then(|| rgb(panel_rgb).with_alpha(opacity(panel_opacity)));
+        let surface_light = if panel_opacity >= OWN_BACKGROUND_OPACITY {
+            is_light(panel_rgb)
+        } else {
+            light_taskbar
+        };
+        let popup_light = is_light(theme.panel);
         let mut items = Vec::new();
         let mut by_load = Vec::new();
         for kind in ItemKind::ALL {
@@ -177,37 +196,37 @@ impl Palette {
             if mode == ColorMode::Load {
                 by_load.push(kind);
             }
-            let custom = item
-                .and_then(|i| i.color.as_deref())
-                .and_then(Color::parse_hex);
             let parts: &[CellPart] = if kind == ItemKind::Network {
                 &[CellPart::Down, CellPart::Up]
             } else {
                 &[CellPart::Main]
             };
             for &part in parts {
-                let color = match mode {
-                    ColorMode::Accent => accent.or(custom),
-                    _ => custom.or(if config.display.accent_graphs {
-                        accent
-                    } else {
-                        None
-                    }),
-                }
-                .unwrap_or_else(|| rgb(theme.item(kind, part)));
-                items.push((kind, part, color));
+                items.push((
+                    kind,
+                    part,
+                    rgb(item_color(config, theme, accent, kind, part)),
+                ));
             }
         }
-        // Each GPU's readings share a color of its own, turned
-        // from the GPU color by the card's place in the adapter list.
+        // Each GPU's readings share a color of its own, turned from the GPU
+        // color by the card's place in the adapter list. An item given its own
+        // color turns from that instead.
         let gpu = items
             .iter()
             .find(|(k, _, _)| *k == ItemKind::Gpu)
             .map_or(text, |(_, _, c)| *c);
+        let base = |kind| {
+            config
+                .item(kind)
+                .filter(|i| i.color.is_some() || i.color_mode == ColorMode::Accent)
+                .map_or(gpu, |_| {
+                    rgb(item_color(config, theme, accent, kind, CellPart::Main))
+                })
+        };
         for (i, degrees) in (0..=u8::MAX).zip(CARD_TURNS) {
-            let color = turn_hue(gpu, degrees);
             for kind in [ItemKind::Gpu, ItemKind::GpuTemp, ItemKind::GpuMemory] {
-                items.push((kind, CellPart::Gpu(i), color));
+                items.push((kind, CellPart::Gpu(i), turn_hue(base(kind), degrees)));
             }
         }
         Self {
@@ -217,12 +236,12 @@ impl Palette {
             popup_label,
             panel,
             popup: theme_panel.with_alpha(0.98),
-            popup_border: if light_taskbar {
+            popup_border: if popup_light {
                 Color::rgb(0, 0, 0).with_alpha(0.12)
             } else {
                 Color::rgb(0xFF, 0xFF, 0xFF).with_alpha(0.12)
             },
-            warning: if light_taskbar {
+            warning: if popup_light {
                 Color::rgb(0x9D, 0x5D, 0x00)
             } else {
                 Color::rgb(0xFF, 0xB9, 0x00)
@@ -232,13 +251,16 @@ impl Palette {
             items,
             by_load,
             light: light_taskbar,
+            surface_light,
+            popup_light,
             load_thresholds: d.load_thresholds,
             load_colors: [
-                custom(&d.load_colors.low),
-                custom(&d.load_colors.moderate),
-                custom(&d.load_colors.high),
-                custom(&d.load_colors.critical),
-            ],
+                colors::Load::Low,
+                colors::Load::Moderate,
+                colors::Load::High,
+                colors::Load::Critical,
+            ]
+            .map(|level| rgb(load_color(config, level, surface_light))),
             color_labels: d.color_labels,
         }
     }
@@ -257,7 +279,7 @@ impl Palette {
             colors::Load::High => 2,
             colors::Load::Critical => 3,
         };
-        self.load_colors[band].unwrap_or_else(|| rgb(colors::load_rgb(level, self.light)))
+        self.load_colors[band]
     }
 
     fn load_level(
@@ -409,10 +431,6 @@ fn default_color(kind: ItemKind, part: CellPart) -> Color {
 
 pub use pulsar_core::system_theme::taskbar_is_light;
 
-pub fn accent_color() -> Option<Color> {
-    pulsar_core::system_theme::accent_abgr().map(Color::from_abgr)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -463,7 +481,7 @@ mod tests {
 
     #[test]
     fn custom_color_beats_accent_beats_default() {
-        let accent = Color::rgb(1, 2, 3);
+        let accent = (1, 2, 3);
         let mut config = Config::default();
         config.display.accent_graphs = true;
         config.items = vec![ItemConfig {
@@ -475,7 +493,7 @@ mod tests {
             p.graph(ItemKind::Cpu, CellPart::Main),
             Color::rgb(0x10, 0x20, 0x30)
         );
-        assert_eq!(p.graph(ItemKind::Gpu, CellPart::Main), accent);
+        assert_eq!(p.graph(ItemKind::Gpu, CellPart::Main), rgb(accent));
 
         config.display.accent_graphs = false;
         let p = Palette::new(false, &config, Some(accent), &Theme::windows());
@@ -602,12 +620,12 @@ mod tests {
 
     #[test]
     fn items_can_follow_the_accent_or_their_load() {
-        let accent = Color::rgb(1, 2, 3);
+        let accent = (1, 2, 3);
         let mut c = Config::default();
         c.item_mut(ItemKind::Ram).unwrap().color_mode = ColorMode::Accent;
         c.item_mut(ItemKind::Cpu).unwrap().color_mode = ColorMode::Load;
         let p = Palette::new(false, &c, Some(accent), &Theme::windows());
-        assert_eq!(p.graph(ItemKind::Ram, CellPart::Main), accent);
+        assert_eq!(p.graph(ItemKind::Ram, CellPart::Main), rgb(accent));
         assert_eq!(
             p.graph(ItemKind::Gpu, CellPart::Main),
             default_color(ItemKind::Gpu, CellPart::Main)
@@ -625,7 +643,7 @@ mod tests {
         );
         assert_eq!(
             p.graph_at(ItemKind::Ram, CellPart::Main, Some(95.0)),
-            accent,
+            rgb(accent),
             "only items set to load change color"
         );
         assert_eq!(
@@ -692,6 +710,55 @@ mod tests {
         ));
         let grey = Color::rgb(0x80, 0x80, 0x80);
         assert_eq!(turn_hue(grey, 90.0), grey);
+    }
+
+    #[test]
+    fn a_gpu_item_with_its_own_color_keeps_it_on_each_card() {
+        let mut c = Config::default();
+        c.item_mut(ItemKind::GpuTemp).unwrap().color = Some("#102030".into());
+        c.item_mut(ItemKind::GpuMemory).unwrap().color_mode = ColorMode::Accent;
+        let p = Palette::new(false, &c, Some((1, 2, 3)), &Theme::windows());
+        let card = |kind, i| p.graph(kind, CellPart::Gpu(i));
+        let near =
+            |a: Color, b: Color| (a.r - b.r).abs() + (a.g - b.g).abs() + (a.b - b.b).abs() < 0.01;
+        assert!(near(
+            card(ItemKind::GpuTemp, 0),
+            Color::rgb(0x10, 0x20, 0x30)
+        ));
+        assert!(near(card(ItemKind::GpuMemory, 0), Color::rgb(1, 2, 3)));
+        assert_ne!(card(ItemKind::GpuTemp, 1), card(ItemKind::GpuTemp, 0));
+        assert_ne!(card(ItemKind::GpuTemp, 1), card(ItemKind::Gpu, 1));
+    }
+
+    #[test]
+    fn a_theme_on_its_own_dark_panel_is_not_treated_as_light() {
+        let neon = pulsar_core::theme::load(None, Some("neon"));
+        let p = Palette::new(true, &Config::default(), None, &neon);
+        assert!(p.light(), "the tray and the menu still match the taskbar");
+        assert!(!p.surface_light);
+        assert!(!p.popup_light);
+        assert_eq!(
+            p.load_color(colors::Load::Critical),
+            rgb(colors::load_rgb(colors::Load::Critical, false))
+        );
+        assert_eq!(p.warning, Color::rgb(0xFF, 0xB9, 0x00));
+
+        let plain = Palette::new(true, &Config::default(), None, &Theme::windows());
+        assert!(plain.surface_light);
+        assert!(plain.popup_light);
+    }
+
+    #[test]
+    fn a_custom_panel_sets_the_surface_but_not_the_popup() {
+        let mut c = Config::default();
+        c.display.panel_color = Some("#FFFFFF".into());
+        c.display.panel_opacity = Some(80);
+        let p = Palette::new(false, &c, None, &Theme::windows());
+        assert!(p.surface_light);
+        assert!(!p.popup_light);
+        c.display.panel_opacity = Some(20);
+        let p = Palette::new(false, &c, None, &Theme::windows());
+        assert!(!p.surface_light, "too faint to hide the taskbar");
     }
 
     #[test]

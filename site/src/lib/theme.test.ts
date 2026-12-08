@@ -1,5 +1,39 @@
 import { describe, expect, it } from 'vitest';
-import { fileId, parseToml, slug, themeFromToml, themeToToml, validId } from './theme.ts';
+import { contrast, darkenTo } from './color.ts';
+import {
+  DEFAULT_ITEMS,
+  fileId,
+  parseToml,
+  resolve,
+  slug,
+  surfaceLight,
+  themeFromToml,
+  themeToToml,
+  validId,
+  windowsTheme,
+} from './theme.ts';
+
+describe('light taskbar colors', () => {
+  it('darkens as the app does', () => {
+    // darkening_gives_the_site_preview_the_same_color in crates/pulsar-core/src/theme.rs.
+    expect(darkenTo('#5EEAD4', '#F3F3F3', 3)).toBe('#3C988A');
+  });
+
+  it('keeps default items readable on a light taskbar', () => {
+    const light = resolve(windowsTheme(), true);
+    for (const c of [...Object.values(light.items), light.up])
+      expect(contrast(c, '#F3F3F3')).toBeGreaterThanOrEqual(3);
+    expect(resolve(windowsTheme(), false).items).toEqual(DEFAULT_ITEMS);
+  });
+
+  it('takes the surface from a panel that hides the taskbar', () => {
+    const own = themeFromToml('[dark]\npanel = "#0B0B12"\npanel_opacity = 75');
+    expect(surfaceLight(resolve(own, true), true)).toBe(false);
+    expect(resolve(own, true).items).toEqual(DEFAULT_ITEMS);
+    expect(surfaceLight(resolve(windowsTheme(), true), true)).toBe(true);
+    expect(surfaceLight(resolve(windowsTheme(), false), false)).toBe(false);
+  });
+});
 
 const NORD = `name = "Nord"
 author = "Pulsar"

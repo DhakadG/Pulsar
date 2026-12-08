@@ -5,8 +5,9 @@ use std::collections::{BTreeSet, HashMap};
 use std::ops::Range;
 use std::time::Duration;
 
-use pulsar_core::config::Config;
-use pulsar_core::display::drive_temperature;
+use pulsar_core::colors::{Rgb, load_level};
+use pulsar_core::config::{ColorMode, Config};
+use pulsar_core::display::{drive_temperature, metric_for};
 use pulsar_core::format::{format_value, temperature};
 use pulsar_core::gpu_slots::GpuSlots;
 use pulsar_core::hardware::cpu::{Cache, CacheKind, Topology};
@@ -19,10 +20,11 @@ use pulsar_core::metric::{
 };
 use pulsar_core::sensors::Unavailable;
 use pulsar_core::sources::{ProcessSort, pdh_instance_name, top_by};
+use pulsar_core::theme::{Colors, item_color, load_color};
 use pulsar_core::{l10n, tr, tr_noop};
 use slint::{Color, Model, ModelRc, SharedString, VecModel};
 
-use crate::graph::{self, Series, series_color};
+use crate::graph::{self, Series};
 use crate::prefs::{CoreView, MemoryView, Prefs};
 use crate::{
     Core, Cores, Fact, Graph, MemUsage, Meter, NavEntry, SensorRow, Spec, SpecGroup, Stat,
@@ -122,7 +124,10 @@ pub struct Data<'a> {
     pub history: &'a HistoryStore,
     pub extremes: &'a Extremes,
     pub config: &'a Config,
-    pub accent: Option<Color>,
+    pub accent: Option<Rgb>,
+    pub theme: &'a Colors,
+    /// Whether this window is light, which load colors must read on.
+    pub light: bool,
     pub uptime: Duration,
     pub service: Result<(), Unavailable>,
     pub prefs: &'a Prefs,
@@ -159,8 +164,23 @@ impl Data<'_> {
         format_value(self.get(key).unwrap_or(f64::NAN), key.unit())
     }
 
+    /// What the overlay draws `kind`'s `part` in, load aside.
+    fn part_color(&self, kind: ItemKind, part: CellPart) -> Color {
+        graph::color(item_color(self.config, self.theme, self.accent, kind, part))
+    }
+
+    /// What the overlay draws `kind` in now.
     fn color(&self, kind: ItemKind) -> Color {
-        series_color(self.config, self.accent, kind, CellPart::Main)
+        let key = metric_for(kind, CellPart::Main);
+        self.config
+            .item(kind)
+            .filter(|i| i.color_mode == ColorMode::Load)
+            .and_then(|_| self.get(key))
+            .and_then(|v| load_level(key.unit(), v, &self.config.display.load_thresholds))
+            .map_or_else(
+                || self.part_color(kind, CellPart::Main),
+                |level| graph::color(load_color(self.config, level, self.light)),
+            )
     }
 
     fn series(&self, key: MetricKey, kind: ItemKind, legend: &'static str) -> Series<'static> {
@@ -470,8 +490,10 @@ pub fn build(page: Page, data: &Data) -> View {
         Page::Memory => data.color(ItemKind::Ram),
         Page::Gpu => data.color(ItemKind::Gpu),
         Page::Storage => data.color(ItemKind::Disk),
-        Page::Network => series_color(data.config, data.accent, ItemKind::Network, CellPart::Down),
-        _ => data.accent.unwrap_or_else(|| data.color(ItemKind::Cpu)),
+        Page::Network => data.part_color(ItemKind::Network, CellPart::Down),
+        _ => data
+            .accent
+            .map_or_else(|| data.color(ItemKind::Cpu), graph::color),
     };
     for g in &mut view.groups {
         g.tint = tint;
@@ -1291,12 +1313,12 @@ fn network_graph(data: &Data) -> Graph {
         String::new(),
         Series {
             key: MetricKey::NetDownBps,
-            color: series_color(data.config, data.accent, ItemKind::Network, CellPart::Down),
+            color: data.part_color(ItemKind::Network, CellPart::Down),
             legend: &tr!("Download {}", data.fmt(MetricKey::NetDownBps)),
         },
         Some(Series {
             key: MetricKey::NetUpBps,
-            color: series_color(data.config, data.accent, ItemKind::Network, CellPart::Up),
+            color: data.part_color(ItemKind::Network, CellPart::Up),
             legend: &tr!("Upload {}", data.fmt(MetricKey::NetUpBps)),
         }),
     )
@@ -1887,7 +1909,7 @@ fn sensors(data: &Data) -> View {
     tree.hardware(
         "network".into(),
         Page::Network.icon(),
-        series_color(data.config, data.accent, ItemKind::Network, CellPart::Down),
+        data.part_color(ItemKind::Network, CellPart::Down),
         tr!("Network"),
         data.get(MetricKey::NetDownBps)
             .map(|_| format!("↓ {}", data.fmt(MetricKey::NetDownBps)))
@@ -1916,6 +1938,7 @@ mod tests {
     use pulsar_core::gpu_slots::GpuAdapter;
 
     static PREFS: std::sync::LazyLock<Prefs> = std::sync::LazyLock::new(Prefs::default);
+    static THEME: std::sync::LazyLock<Colors> = std::sync::LazyLock::new(|| Colors::windows(false));
 
     fn data<'a>(
         info: &'a HardwareInfo,
@@ -1931,10 +1954,49 @@ mod tests {
             extremes,
             config,
             accent: None,
+            theme: &THEME,
+            light: false,
             uptime: Duration::from_secs(90_061),
             service: Err(Unavailable::NotInstalled),
             prefs: &PREFS,
         }
+    }
+
+    #[test]
+    fn colors_follow_the_overlay() {
+        let (info, h, e) = (
+            HardwareInfo::default(),
+            HistoryStore::new(5),
+            Extremes::default(),
+        );
+        let mut s = Snapshot::default();
+        s.set(MetricKey::CpuTotal, 95.0);
+        let mut c = Config::default();
+        let neon = pulsar_core::theme::load(None, Some("neon"));
+        let themed = Data {
+            theme: &neon.dark,
+            ..data(&info, &s, &h, &e, &c)
+        };
+        assert_eq!(
+            themed.color(ItemKind::Cpu),
+            graph::color(neon.dark.item(ItemKind::Cpu, CellPart::Main))
+        );
+
+        c.item_mut(ItemKind::Ram).unwrap().color = Some("#102030".into());
+        c.item_mut(ItemKind::Ram).unwrap().color_mode = ColorMode::Accent;
+        c.item_mut(ItemKind::Cpu).unwrap().color_mode = ColorMode::Load;
+        let d = Data {
+            accent: Some((1, 2, 3)),
+            ..data(&info, &s, &h, &e, &c)
+        };
+        assert_eq!(d.color(ItemKind::Ram), Color::from_rgb_u8(1, 2, 3));
+        assert_eq!(
+            d.color(ItemKind::Cpu),
+            graph::color(pulsar_core::colors::load_rgb(
+                pulsar_core::colors::Load::Critical,
+                false
+            ))
+        );
     }
 
     #[test]

@@ -272,7 +272,7 @@ impl Popup {
         })?;
         let (x, y) = position(anchor.item, anchor.taskbar, anchor.monitor, w, h, m.scale);
         if self.translucent {
-            set_dark(self.hwnd, !style.palette.light());
+            set_dark(self.hwnd, !style.palette.popup_light);
             set_acrylic(self.hwnd, style.palette.popup);
             unsafe {
                 SetWindowPos(self.hwnd, Some(HWND_TOPMOST), x, y, w, h, SWP_NOACTIVATE)?;

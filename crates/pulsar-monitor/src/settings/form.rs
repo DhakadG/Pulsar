@@ -11,6 +11,7 @@ use pulsar_core::config::{
 use pulsar_core::layout::CellPart;
 use pulsar_core::metric::ItemKind;
 use pulsar_core::theme::{Colors, Theme};
+pub use pulsar_core::theme::{parse_hex, to_hex};
 
 use crate::names::{COLOR_MODES, DETAILS, styles_for, widget_styles_for};
 
@@ -191,17 +192,6 @@ pub struct Form {
     pub widget_background: String,
 }
 
-/// `#RRGGBB` → `(r, g, b)`, for the color swatches; anything else is `None`.
-pub fn parse_hex(s: &str) -> Option<Rgb> {
-    let hex = s.trim().strip_prefix('#').filter(|h| h.len() == 6)?;
-    let byte = |i: usize| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok();
-    Some((byte(0)?, byte(2)?, byte(4)?))
-}
-
-pub fn to_hex((r, g, b): Rgb) -> String {
-    format!("#{r:02X}{g:02X}{b:02X}")
-}
-
 /// The color an item is drawn in: its valid custom color, else the default.
 pub fn item_rgb(kind: ItemKind, hex: &str, theme: &Colors) -> Rgb {
     parse_hex(hex).unwrap_or_else(|| theme.item(kind, CellPart::Main))
@@ -225,6 +215,7 @@ pub fn apply_theme(f: &mut Form, theme: &Theme) {
     }
     f.tile_opacity_custom = false;
     f.panel_opacity_custom = false;
+    f.accent_graphs = false;
     f.color_labels = theme.color_labels;
 }
 
@@ -1012,6 +1003,7 @@ mod tests {
         f.items[0].color = "#FF0000".into();
         f.label_color = "#00FF00".into();
         f.panel_opacity_custom = true;
+        f.accent_graphs = true;
         let neon = pulsar_core::theme::load(None, Some("neon"));
         apply_theme(&mut f, &neon);
         let out = to_config(&f, &c);
@@ -1019,6 +1011,10 @@ mod tests {
         assert!(out.items.iter().all(|i| i.color.is_none()));
         assert_eq!(out.display.label_color, None);
         assert_eq!(out.display.panel_opacity, None);
+        assert!(
+            !out.display.accent_graphs,
+            "it would hide the theme's colors"
+        );
         assert!(out.display.color_labels);
     }
 

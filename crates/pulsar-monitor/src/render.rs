@@ -1134,7 +1134,7 @@ impl Renderer {
             w: area.w + 2.0 * scale,
             h: area.h + 2.0 * scale,
         };
-        let behind = if palette.light() {
+        let behind = if palette.surface_light {
             Color::rgb(0xF3, 0xF3, 0xF3)
         } else {
             Color::rgb(0x2B, 0x2B, 0x2B)

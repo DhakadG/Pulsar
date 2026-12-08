@@ -20,7 +20,7 @@
     textColumns,
     withItemColors,
   } from '../styles.ts';
-  import { META, resolve, type ItemKey, type Resolved } from '../theme.ts';
+  import { META, resolve, surfaceLight, type ItemKey, type Resolved } from '../theme.ts';
   import DeskIcon, { type DeskIconName } from './DeskIcon.svelte';
   import Notes from './Notes.svelte';
   import PopupContent from './PopupContent.svelte';
@@ -109,6 +109,7 @@
 
   const themed: Resolved = $derived(withItemColors(resolve(app.theme, app.light), app.profile));
   const colors: Resolved = $derived(overlayColors(themed, app.profile, app.light));
+  const surface = $derived(surfaceLight(colors, app.light));
   const vertical = $derived(app.taskbar.edge !== 'bottom');
 
   const initial = untrack(() => $state.snapshot(app.profile) as Profile);
@@ -568,7 +569,7 @@
     const p = $state.snapshot(app.profile) as Profile;
     const tb = $state.snapshot(app.taskbar) as TaskbarSettings;
     const v = colors;
-    const light = app.light;
+    const light = surface;
     const dragging = !!drag?.active;
     void viewport;
     if (!taskbarEl) return;
@@ -592,7 +593,7 @@
         sim,
         p: lay.p,
         item: lay.p.items[k],
-        light: app.light,
+        light: surface,
         fixedWidth: lay.fixedWidth,
       }).map((tile, i) => ({ key: k, id: `${k}-${i}`, tile })),
     );
@@ -601,7 +602,7 @@
   const columns = $derived.by(() => {
     const sim = drawn();
     return lay.p.mode === 'text'
-      ? textColumns(lay.keys, { v: colors, sim, p: lay.p, light: app.light })
+      ? textColumns(lay.keys, { v: colors, sim, p: lay.p, light: surface })
       : [];
   });
 
